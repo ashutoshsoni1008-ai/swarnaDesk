@@ -1,0 +1,374 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isNonNegNumber(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    function isValidShopSettings(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+        data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 80 &&
+        isOptionalString(data, 'tagline', 120) &&
+        isOptionalString(data, 'ownerName', 80) &&
+        isOptionalString(data, 'phone', 30) &&
+        isOptionalString(data, 'gstin', 20) &&
+        isOptionalString(data, 'address', 200) &&
+        data.invoicePrefix is string && data.invoicePrefix.size() >= 1 && data.invoicePrefix.size() <= 12 &&
+        data.nextInvoiceNumber is int && data.nextInvoiceNumber >= 1 && data.nextInvoiceNumber <= 9999999 &&
+        isNonNegNumber(data.defaultGstPercent) && data.defaultGstPercent <= 28 &&
+        isNonNegNumber(data.defaultMakingPercent) && data.defaultMakingPercent <= 100 &&
+        isNonNegNumber(data.gold24kPer10g) && data.gold24kPer10g <= 5000000 &&
+        isNonNegNumber(data.silver999PerKg) && data.silver999PerKg <= 5000000 &&
+        (data.purity22kFactor is int || data.purity22kFactor is float) && data.purity22kFactor >= 0.5 && data.purity22kFactor <= 1.0 &&
+        (data.purity20kFactor is int || data.purity20kFactor is float) && data.purity20kFactor >= 0.5 && data.purity20kFactor <= 1.0 &&
+        (data.purity18kFactor is int || data.purity18kFactor is float) && data.purity18kFactor >= 0.5 && data.purity18kFactor <= 1.0 &&
+        (data.purity14kFactor is int || data.purity14kFactor is float) && data.purity14kFactor >= 0.3 && data.purity14kFactor <= 1.0 &&
+        (data.silver925Factor is int || data.silver925Factor is float) && data.silver925Factor >= 0.5 && data.silver925Factor <= 1.0 &&
+        isNonNegNumber(data.indiaBullionPremiumPercent) && data.indiaBullionPremiumPercent <= 35 &&
+        data.autoSyncRates is bool &&
+        data.lastRateSyncEpochMs is int && data.lastRateSyncEpochMs >= 0 &&
+        isOptionalString(data, 'rateSourceLabel', 80) &&
+        data.posterTheme in ['ROYAL_MAROON', 'EMERALD_GOLD', 'IVORY_HERITAGE', 'OBSIDIAN_LUXE'] &&
+        isOptionalString(data, 'posterHeadline', 80) &&
+        isOptionalString(data, 'posterFooterNote', 200) &&
+        data.show24k is bool &&
+        data.show22k is bool &&
+        data.show20k is bool &&
+        data.show18k is bool &&
+        data.show14k is bool &&
+        data.showSilver is bool &&
+        data.showGstNote is bool &&
+        data.showHallmarkBadge is bool &&
+        data.showMakingNote is bool &&
+        data.notifyGirviDue is bool &&
+        data.notifyRateReminders is bool &&
+        data.autoCloudBackup is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCustomer(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        isOptionalString(data, 'phone', 25) &&
+        isOptionalString(data, 'address', 200) &&
+        isOptionalString(data, 'gstinOrPan', 25) &&
+        isOptionalString(data, 'notes', 300) &&
+        (data.openingBalance is int || data.openingBalance is float) && data.openingBalance >= -100000000 && data.openingBalance <= 100000000 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidInventoryItem(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+        data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 40 &&
+        isOptionalString(data, 'huid', 20) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.metalType in ['GOLD', 'SILVER'] &&
+        data.purityLabel in ['24K', '22K', '20K', '18K', '14K', '999', '925'] &&
+        isNonNegNumber(data.grossWeightGrams) && data.grossWeightGrams <= 100000 &&
+        isNonNegNumber(data.stoneWeightGrams) && data.stoneWeightGrams <= 100000 &&
+        isNonNegNumber(data.netWeightGrams) && data.netWeightGrams <= 100000 &&
+        data.makingChargeType in ['PERCENT', 'PER_GRAM', 'FIXED'] &&
+        isNonNegNumber(data.makingChargeValue) && data.makingChargeValue <= 10000000 &&
+        isNonNegNumber(data.stoneCharge) && data.stoneCharge <= 10000000 &&
+        data.quantity is int && data.quantity >= 0 && data.quantity <= 100000 &&
+        data.status in ['IN_STOCK', 'SOLD', 'RESERVED'] &&
+        isOptionalString(data, 'photoUri', 500) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidInvoice(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+        data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 30 &&
+        isOptionalString(data, 'customerId', 128) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+        isOptionalString(data, 'customerPhone', 25) &&
+        isOptionalString(data, 'customerGstin', 25) &&
+        data.invoiceDateEpochMs is int && data.invoiceDateEpochMs >= 0 &&
+        data.lineItems is list && data.lineItems.size() >= 1 && data.lineItems.size() <= 50 && data.lineItems[0] is map &&
+        isNonNegNumber(data.subtotal) &&
+        isNonNegNumber(data.gstPercent) && data.gstPercent <= 28 &&
+        isNonNegNumber(data.gstAmount) &&
+        isNonNegNumber(data.discountAmount) &&
+        isNonNegNumber(data.oldGoldDeduction) &&
+        isNonNegNumber(data.grandTotal) &&
+        isNonNegNumber(data.amountPaid) &&
+        isNonNegNumber(data.balanceDue) &&
+        data.paymentMode in ['CASH', 'UPI', 'CARD', 'BANK', 'CREDIT'] &&
+        data.paymentStatus in ['PAID', 'PARTIAL', 'UNPAID'] &&
+        isOptionalString(data, 'notes', 300) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGirviLoan(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+        data.ticketNumber is string && data.ticketNumber.size() >= 1 && data.ticketNumber.size() <= 30 &&
+        isOptionalString(data, 'customerId', 128) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+        isOptionalString(data, 'customerPhone', 25) &&
+        isOptionalString(data, 'customerAddress', 200) &&
+        data.itemDescription is string && data.itemDescription.size() >= 1 && data.itemDescription.size() <= 150 &&
+        isOptionalString(data, 'packetNumber', 30) &&
+        data.metalType in ['GOLD', 'SILVER'] &&
+        data.purityLabel is string && data.purityLabel.size() >= 1 && data.purityLabel.size() <= 16 &&
+        isNonNegNumber(data.grossWeightGrams) && data.grossWeightGrams <= 100000 &&
+        isNonNegNumber(data.netWeightGrams) && data.netWeightGrams <= 100000 &&
+        (data.principalAmount is int || data.principalAmount is float) && data.principalAmount > 0 && data.principalAmount <= 100000000 &&
+        isNonNegNumber(data.monthlyInterestRate) && data.monthlyInterestRate <= 25 &&
+        data.interestMode in ['SIMPLE', 'COMPOUND'] &&
+        data.startDateEpochMs is int && data.startDateEpochMs >= 0 &&
+        data.dueDateEpochMs is int && data.dueDateEpochMs >= 0 &&
+        isNonNegNumber(data.totalInterestPaid) &&
+        isNonNegNumber(data.principalRepaid) &&
+        (!('repaymentHistory' in data) || (data.repaymentHistory is list && data.repaymentHistory.size() <= 100 && (data.repaymentHistory.size() == 0 || data.repaymentHistory[0] is map))) &&
+        data.status in ['ACTIVE', 'REDEEMED', 'DEFAULTED'] &&
+        data.redeemedDateEpochMs is int && data.redeemedDateEpochMs >= 0 &&
+        isOptionalString(data, 'photoUri', 500) &&
+        isOptionalString(data, 'notes', 300) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(settingId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(settingId) &&
+          incoming().keys().hasAll([
+            'userId', 'shopName', 'invoicePrefix', 'nextInvoiceNumber',
+            'defaultGstPercent', 'defaultMakingPercent', 'gold24kPer10g',
+            'silver999PerKg', 'purity22kFactor', 'purity20kFactor',
+            'purity18kFactor', 'purity14kFactor', 'silver925Factor',
+            'indiaBullionPremiumPercent', 'autoSyncRates', 'lastRateSyncEpochMs',
+            'posterTheme', 'show24k', 'show22k', 'show20k', 'show18k', 'show14k',
+            'showSilver', 'showGstNote', 'showHallmarkBadge', 'showMakingNote',
+            'notifyGirviDue', 'notifyRateReminders', 'autoCloudBackup',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'shopName', 'tagline', 'ownerName', 'phone', 'gstin', 'address',
+            'invoicePrefix', 'nextInvoiceNumber', 'defaultGstPercent', 'defaultMakingPercent',
+            'gold24kPer10g', 'silver999PerKg', 'purity22kFactor', 'purity20kFactor',
+            'purity18kFactor', 'purity14kFactor', 'silver925Factor',
+            'indiaBullionPremiumPercent', 'autoSyncRates', 'lastRateSyncEpochMs',
+            'rateSourceLabel', 'posterTheme', 'posterHeadline', 'posterFooterNote',
+            'show24k', 'show22k', 'show20k', 'show18k', 'show14k', 'showSilver',
+            'showGstNote', 'showHallmarkBadge', 'showMakingNote',
+            'notifyGirviDue', 'notifyRateReminders', 'autoCloudBackup',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidShopSettings(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(settingId) &&
+          isValidShopSettings(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            // Action: Update rates or invoice counter or full shop/poster configuration
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'shopName', 'tagline', 'ownerName', 'phone', 'gstin', 'address',
+              'invoicePrefix', 'nextInvoiceNumber', 'defaultGstPercent', 'defaultMakingPercent',
+              'gold24kPer10g', 'silver999PerKg', 'purity22kFactor', 'purity20kFactor',
+              'purity18kFactor', 'purity14kFactor', 'silver925Factor',
+              'indiaBullionPremiumPercent', 'autoSyncRates', 'lastRateSyncEpochMs',
+              'rateSourceLabel', 'posterTheme', 'posterHeadline', 'posterFooterNote',
+              'show24k', 'show22k', 'show20k', 'show18k', 'show14k', 'showSilver',
+              'showGstNote', 'showHallmarkBadge', 'showMakingNote',
+              'notifyGirviDue', 'notifyRateReminders', 'autoCloudBackup',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId) && isValidId(settingId);
+      }
+
+      match /customers/{customerId} {
+        allow get: if isOwner(userId) && isValidId(customerId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(customerId) &&
+          incoming().keys().hasAll(['userId', 'name', 'openingBalance', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'userId', 'name', 'phone', 'address', 'gstinOrPan', 'notes',
+            'openingBalance', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidCustomer(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(customerId) &&
+          isValidCustomer(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            // Action: Edit customer profile or Khata balance
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'phone', 'address', 'gstinOrPan', 'notes', 'openingBalance', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId) && isValidId(customerId);
+      }
+
+      match /inventory/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(itemId) &&
+          incoming().keys().hasAll([
+            'userId', 'sku', 'name', 'category', 'metalType', 'purityLabel',
+            'grossWeightGrams', 'stoneWeightGrams', 'netWeightGrams',
+            'makingChargeType', 'makingChargeValue', 'stoneCharge',
+            'quantity', 'status', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'sku', 'huid', 'name', 'category', 'metalType', 'purityLabel',
+            'grossWeightGrams', 'stoneWeightGrams', 'netWeightGrams',
+            'makingChargeType', 'makingChargeValue', 'stoneCharge',
+            'quantity', 'status', 'photoUri', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidInventoryItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(itemId) &&
+          isValidInventoryItem(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            // Action: Deduct stock on invoice billing
+            incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'status', 'updatedAt']) ||
+            // Action: Edit stock item specifications
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'sku', 'huid', 'name', 'category', 'metalType', 'purityLabel',
+              'grossWeightGrams', 'stoneWeightGrams', 'netWeightGrams',
+              'makingChargeType', 'makingChargeValue', 'stoneCharge',
+              'quantity', 'status', 'photoUri', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      match /invoices/{invoiceId} {
+        allow get: if isOwner(userId) && isValidId(invoiceId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(invoiceId) &&
+          incoming().keys().hasAll([
+            'userId', 'invoiceNumber', 'customerName', 'invoiceDateEpochMs',
+            'lineItems', 'subtotal', 'gstPercent', 'gstAmount', 'discountAmount',
+            'oldGoldDeduction', 'grandTotal', 'amountPaid', 'balanceDue',
+            'paymentMode', 'paymentStatus', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'invoiceNumber', 'customerId', 'customerName', 'customerPhone',
+            'customerGstin', 'invoiceDateEpochMs', 'lineItems', 'subtotal',
+            'gstPercent', 'gstAmount', 'discountAmount', 'oldGoldDeduction',
+            'grandTotal', 'amountPaid', 'balanceDue', 'paymentMode', 'paymentStatus',
+            'notes', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidInvoice(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(invoiceId) &&
+          isValidInvoice(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().invoiceNumber == existing().invoiceNumber &&
+          (
+            // Action: Record payment settlement on invoice
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'amountPaid', 'balanceDue', 'paymentMode', 'paymentStatus', 'notes', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId) && isValidId(invoiceId);
+      }
+
+      match /girvi_loans/{loanId} {
+        allow get: if isOwner(userId) && isValidId(loanId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(loanId) &&
+          incoming().keys().hasAll([
+            'userId', 'ticketNumber', 'customerName', 'itemDescription',
+            'metalType', 'purityLabel', 'grossWeightGrams', 'netWeightGrams',
+            'principalAmount', 'monthlyInterestRate', 'interestMode',
+            'startDateEpochMs', 'dueDateEpochMs', 'totalInterestPaid',
+            'principalRepaid', 'status', 'redeemedDateEpochMs', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'ticketNumber', 'customerId', 'customerName', 'customerPhone',
+            'customerAddress', 'itemDescription', 'packetNumber', 'metalType', 'purityLabel',
+            'grossWeightGrams', 'netWeightGrams', 'principalAmount',
+            'monthlyInterestRate', 'interestMode', 'startDateEpochMs', 'dueDateEpochMs',
+            'totalInterestPaid', 'principalRepaid', 'repaymentHistory', 'status',
+            'redeemedDateEpochMs', 'photoUri', 'notes', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidGirviLoan(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(loanId) &&
+          isValidGirviLoan(incoming(), userId) &&
+          existing().status != 'REDEEMED' &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().ticketNumber == existing().ticketNumber &&
+          (
+            // Action: Collect interest or partial principal repayment with structured history log
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'totalInterestPaid', 'principalRepaid', 'repaymentHistory', 'notes', 'updatedAt'
+            ]) ||
+            // Action: Redeem / release or mark defaulted with final repayment log entry
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'totalInterestPaid', 'principalRepaid', 'repaymentHistory', 'status',
+              'redeemedDateEpochMs', 'notes', 'updatedAt'
+            ]) ||
+            // Action: Edit active loan metadata
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'customerName', 'customerPhone', 'customerAddress', 'itemDescription',
+              'packetNumber', 'metalType', 'purityLabel', 'grossWeightGrams',
+              'netWeightGrams', 'monthlyInterestRate', 'interestMode',
+              'dueDateEpochMs', 'photoUri', 'notes', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId) && isValidId(loanId);
+      }
+    }
+  }
+}

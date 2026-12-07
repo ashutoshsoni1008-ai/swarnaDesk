@@ -1,0 +1,179 @@
+{
+  "entities": {
+    "ShopSettings": {
+      "title": "ShopSettings",
+      "description": "Jewellery shop profile, live gold and silver rates, purity multipliers, poster theme customization, and alert/backup preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated shop owner UID." },
+        "shopName": { "type": "string", "description": "Display name of the jewellery shop." },
+        "tagline": { "type": "string", "description": "Shop tagline shown on rate poster and invoices." },
+        "ownerName": { "type": "string", "description": "Owner or proprietor name." },
+        "phone": { "type": "string", "description": "Shop contact phone number." },
+        "gstin": { "type": "string", "description": "GST identification number." },
+        "address": { "type": "string", "description": "Shop showroom address." },
+        "invoicePrefix": { "type": "string", "description": "Prefix for generated GST invoice numbers." },
+        "nextInvoiceNumber": { "type": "integer", "description": "Auto-incrementing counter for next invoice." },
+        "defaultGstPercent": { "type": "number", "description": "Default GST rate percentage (typically 3.0)." },
+        "defaultMakingPercent": { "type": "number", "description": "Default making charge percentage." },
+        "gold24kPer10g": { "type": "number", "description": "24K Gold rate per 10 grams in INR." },
+        "silver999PerKg": { "type": "number", "description": "999 Silver rate per kilogram in INR." },
+        "purity22kFactor": { "type": "number", "description": "22K purity multiplier relative to 24K." },
+        "purity20kFactor": { "type": "number", "description": "20K purity multiplier relative to 24K." },
+        "purity18kFactor": { "type": "number", "description": "18K purity multiplier relative to 24K." },
+        "purity14kFactor": { "type": "number", "description": "14K purity multiplier relative to 24K." },
+        "silver925Factor": { "type": "number", "description": "925 Sterling silver multiplier relative to 999 silver." },
+        "indiaBullionPremiumPercent": { "type": "number", "description": "Local bullion duty and market premium percentage applied during live spot sync." },
+        "autoSyncRates": { "type": "boolean", "description": "Whether to auto-sync live international bullion rates on launch." },
+        "lastRateSyncEpochMs": { "type": "integer", "description": "Timestamp in epoch milliseconds of last live rate update." },
+        "rateSourceLabel": { "type": "string", "description": "Human-readable label describing the active rate source." },
+        "posterTheme": { "type": "string", "enum": ["ROYAL_MAROON", "EMERALD_GOLD", "IVORY_HERITAGE", "OBSIDIAN_LUXE"] },
+        "posterHeadline": { "type": "string", "description": "Editable headline displayed at the top of the rate poster." },
+        "posterFooterNote": { "type": "string", "description": "Editable note displayed at the bottom of the rate poster." },
+        "show24k": { "type": "boolean" },
+        "show22k": { "type": "boolean" },
+        "show20k": { "type": "boolean" },
+        "show18k": { "type": "boolean" },
+        "show14k": { "type": "boolean" },
+        "showSilver": { "type": "boolean" },
+        "showGstNote": { "type": "boolean" },
+        "showHallmarkBadge": { "type": "boolean" },
+        "showMakingNote": { "type": "boolean" },
+        "notifyGirviDue": { "type": "boolean" },
+        "notifyRateReminders": { "type": "boolean" },
+        "autoCloudBackup": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "shopName", "gold24kPer10g", "silver999PerKg", "posterTheme", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Jewellery shop customer directory and Khata record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "address": { "type": "string" },
+        "gstinOrPan": { "type": "string" },
+        "notes": { "type": "string" },
+        "openingBalance": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "name", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Stocked gold or silver jewellery item with HUID, weight, purity, and making charge details.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sku": { "type": "string" },
+        "huid": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "metalType": { "type": "string", "enum": ["GOLD", "SILVER"] },
+        "purityLabel": { "type": "string", "enum": ["24K", "22K", "20K", "18K", "14K", "999", "925"] },
+        "grossWeightGrams": { "type": "number" },
+        "stoneWeightGrams": { "type": "number" },
+        "netWeightGrams": { "type": "number" },
+        "makingChargeType": { "type": "string", "enum": ["PERCENT", "PER_GRAM", "FIXED"] },
+        "makingChargeValue": { "type": "number" },
+        "stoneCharge": { "type": "number" },
+        "quantity": { "type": "integer" },
+        "status": { "type": "string", "enum": ["IN_STOCK", "SOLD", "RESERVED"] },
+        "photoUri": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "sku", "name", "category", "metalType", "purityLabel", "grossWeightGrams", "netWeightGrams", "quantity", "status", "createdAt", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "GST jewellery sales invoice with itemized weights, making charges, old gold deduction, and payment tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "customerGstin": { "type": "string" },
+        "invoiceDateEpochMs": { "type": "integer" },
+        "lineItems": { "type": "array", "description": "Bounded list (1..50) of jewellery line item maps." },
+        "subtotal": { "type": "number" },
+        "gstPercent": { "type": "number" },
+        "gstAmount": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "oldGoldDeduction": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["CASH", "UPI", "CARD", "BANK", "CREDIT"] },
+        "paymentStatus": { "type": "string", "enum": ["PAID", "PARTIAL", "UNPAID"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "invoiceNumber", "customerName", "invoiceDateEpochMs", "lineItems", "subtotal", "gstPercent", "gstAmount", "grandTotal", "amountPaid", "balanceDue", "paymentMode", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "GirviLoan": {
+      "title": "GirviLoan",
+      "description": "Gold or silver pledge (Girvi) loan record with principal, interest mode, repayment tracking, and redemption status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "ticketNumber": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "customerAddress": { "type": "string" },
+        "itemDescription": { "type": "string" },
+        "packetNumber": { "type": "string" },
+        "metalType": { "type": "string", "enum": ["GOLD", "SILVER"] },
+        "purityLabel": { "type": "string" },
+        "grossWeightGrams": { "type": "number" },
+        "netWeightGrams": { "type": "number" },
+        "principalAmount": { "type": "number" },
+        "monthlyInterestRate": { "type": "number" },
+        "interestMode": { "type": "string", "enum": ["SIMPLE", "COMPOUND"] },
+        "startDateEpochMs": { "type": "integer" },
+        "dueDateEpochMs": { "type": "integer" },
+        "totalInterestPaid": { "type": "number" },
+        "principalRepaid": { "type": "number" },
+        "repaymentHistory": { "type": "array", "description": "Bounded log (0..100) of partial and full repayment transactions with date, amounts, payment mode, and notes." },
+        "status": { "type": "string", "enum": ["ACTIVE", "REDEEMED", "DEFAULTED"] },
+        "redeemedDateEpochMs": { "type": "integer" },
+        "photoUri": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "ticketNumber", "customerName", "itemDescription", "metalType", "purityLabel", "grossWeightGrams", "netWeightGrams", "principalAmount", "monthlyInterestRate", "interestMode", "startDateEpochMs", "dueDateEpochMs", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ShopSettings" },
+      "description": "Per-user shop profile, daily bullion rates, purity multipliers, and poster customization settings."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Per-user customer directory and Khata ledger entries."
+    },
+    "/users/{userId}/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Per-user gold and silver jewellery inventory register."
+    },
+    "/users/{userId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Per-user GST billing invoices."
+    },
+    "/users/{userId}/girvi_loans/{loanId}": {
+      "schema": { "$ref": "#/entities/GirviLoan" },
+      "description": "Per-user Girvi pledge loans."
+    }
+  }
+}

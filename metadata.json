@@ -1,0 +1,6 @@
+{
+  "name": "SwarnaDesk",
+  "description": "Complete jewellery shop billing, live gold and silver rate poster studio, Girvi loan ledger, customer records, inventory, daily sales reports, and automatic cloud backup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
