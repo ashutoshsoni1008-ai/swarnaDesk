@@ -1,0 +1,25 @@
+{
+  "name": "SwarnaDesk — Jewellery Billing & Girvi Suite",
+  "short_name": "SwarnaDesk",
+  "description": "100% Offline-Ready Jewellery GST Billing, 24K-to-18K Rate Poster Studio, Girvi Mortgage Ledger, Inventory & Reports",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#241418",
+  "theme_color": "#5B1325",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

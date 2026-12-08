@@ -7,7 +7,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
@@ -66,13 +64,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -83,14 +78,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.auth.signOutUser
-import com.example.data.firebase.SwarnaRepository
 import com.example.data.local.AppPreferences
 import com.example.data.local.LocalSwarnaRepository
 import com.example.data.model.ShopSettings
@@ -99,7 +91,6 @@ import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.stringsFor
-import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BillingScreen
 import com.example.ui.screens.CustomersScreen
 import com.example.ui.screens.DashboardAndPosterScreen
@@ -107,8 +98,6 @@ import com.example.ui.screens.GirviScreen
 import com.example.ui.screens.InventoryScreen
 import com.example.ui.screens.SalesReportScreen
 import com.example.ui.screens.ShopSettingsScreen
-import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.AmberWarningContainer
 import com.example.ui.theme.HeritageEmerald
 import com.example.ui.theme.SoftEmeraldTint
 import com.example.ui.theme.SwarnaDeskTheme
@@ -116,10 +105,6 @@ import com.example.ui.viewmodel.AppEvent
 import com.example.ui.viewmodel.SwarnaViewModel
 import com.example.ui.viewmodel.UiState
 import com.example.util.SwarnaNotificationManager
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -201,109 +186,36 @@ private fun AppNavigation() {
     val context = LocalContext.current
     val appPrefs = remember(context) { AppPreferences(context) }
     val language by appPrefs.language.collectAsStateWithLifecycle()
-    val offlineModeEnabled by appPrefs.offlineModeEnabled.collectAsStateWithLifecycle()
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-        }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
-    }
 
     CompositionLocalProvider(LocalAppStrings provides stringsFor(language)) {
-        val user = currentUser
-        when {
-            offlineModeEnabled -> {
-                key("offline_local_session") {
-                    SwarnaAppShell(
-                        sessionKey = "offline_local_session",
-                        currentUserId = LocalSwarnaRepository.OFFLINE_USER_ID,
-                        userEmail = "",
-                        isOfflineMode = true,
-                        currentLanguage = language,
-                        onChangeLanguage = { appPrefs.setLanguage(it) },
-                        onSwitchToCloudSuccess = {
-                            currentUser = Firebase.auth.currentUser
-                            appPrefs.setOfflineModeEnabled(false)
-                        },
-                        onSwitchToOfflineMode = { appPrefs.setOfflineModeEnabled(true) }
-                    )
-                }
-            }
-
-            user != null -> {
-                val uid = user.uid
-                val email = user.email.orEmpty()
-                key("cloud_$uid") {
-                    SwarnaAppShell(
-                        sessionKey = "cloud_$uid",
-                        currentUserId = uid,
-                        userEmail = email,
-                        isOfflineMode = false,
-                        currentLanguage = language,
-                        onChangeLanguage = { appPrefs.setLanguage(it) },
-                        onSwitchToCloudSuccess = { currentUser = Firebase.auth.currentUser },
-                        onSwitchToOfflineMode = { appPrefs.setOfflineModeEnabled(true) }
-                    )
-                }
-            }
-
-            else -> {
-                AuthScreen(
-                    currentLanguage = language,
-                    onSelectLanguage = { appPrefs.setLanguage(it) },
-                    onAuthSuccess = {
-                        appPrefs.setOfflineModeEnabled(false)
-                        currentUser = Firebase.auth.currentUser
-                    },
-                    onContinueWithoutLogin = {
-                        appPrefs.setOfflineModeEnabled(true)
-                    },
-                    allowSilentAutoSignIn = true
-                )
-            }
-        }
+        SwarnaAppShell(
+            currentLanguage = language,
+            onChangeLanguage = { appPrefs.setLanguage(it) }
+        )
     }
 }
 
 @Composable
 private fun SwarnaAppShell(
-    sessionKey: String,
-    currentUserId: String,
-    userEmail: String,
-    isOfflineMode: Boolean,
     currentLanguage: AppLanguage,
-    onChangeLanguage: (AppLanguage) -> Unit,
-    onSwitchToCloudSuccess: () -> Unit,
-    onSwitchToOfflineMode: () -> Unit
+    onChangeLanguage: (AppLanguage) -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val strings = LocalAppStrings.current
-    val credentialManager = remember(context) { CredentialManager.create(context) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val localRepo = remember(context) { LocalSwarnaRepository(context) }
 
     val viewModel: SwarnaViewModel = viewModel(
-        key = sessionKey,
+        key = "standalone_offline_desk",
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val repo = if (isOfflineMode) {
-                    LocalSwarnaRepository(app)
-                } else {
-                    val databaseId = app.getString(R.string.firestore_database_id)
-                    SwarnaRepository(FirebaseFirestore.getInstance(databaseId))
-                }
                 SwarnaViewModel(
-                    repository = repo,
+                    repository = LocalSwarnaRepository(app),
                     liveRateService = LiveRateService(),
-                    currentUserId = currentUserId,
-                    isOfflineMode = isOfflineMode
+                    currentUserId = LocalSwarnaRepository.OFFLINE_USER_ID,
+                    isOfflineMode = true
                 )
             }
         }
@@ -370,7 +282,8 @@ private fun SwarnaAppShell(
         }
     }
 
-    val settings = (settingsState as? UiState.Success)?.data ?: ShopSettings(userId = currentUserId)
+    val settings = (settingsState as? UiState.Success)?.data
+        ?: ShopSettings(userId = LocalSwarnaRepository.OFFLINE_USER_ID)
     val customers = (customersState as? UiState.Success)?.data.orEmpty()
     val inventory = (inventoryState as? UiState.Success)?.data.orEmpty()
     val invoices = (invoicesState as? UiState.Success)?.data.orEmpty()
@@ -417,7 +330,6 @@ private fun SwarnaAppShell(
                 if (isDesktopLaptop) {
                     DesktopLaptopSidebar(
                         shopName = settings.shopName,
-                        isOfflineMode = isOfflineMode,
                         activeDestination = currentDesktopDestination(),
                         currentLanguage = currentLanguage,
                         onSelectDestination = ::selectDesktopDestination,
@@ -467,7 +379,7 @@ private fun SwarnaAppShell(
                         when (activeTab) {
                             MainTab.DESK -> DashboardAndPosterScreen(
                                 settings = settings,
-                                isOfflineMode = isOfflineMode,
+                                isOfflineMode = true,
                                 invoices = invoices,
                                 girviLoans = girviLoans,
                                 customers = customers,
@@ -569,8 +481,6 @@ private fun SwarnaAppShell(
                                         )
                                         HubSubTab.SETTINGS -> ShopSettingsScreen(
                                             settings = settings,
-                                            userEmail = userEmail,
-                                            isOfflineMode = isOfflineMode,
                                             currentLanguage = currentLanguage,
                                             onChangeLanguage = onChangeLanguage,
                                             invoices = invoices,
@@ -578,7 +488,7 @@ private fun SwarnaAppShell(
                                             customers = customers,
                                             inventory = inventory,
                                             onSaveSettings = { viewModel.saveShopSettings(it) },
-                                            onVerifyCloudBackup = { updated ->
+                                            onVerifyLocalBackup = { updated ->
                                                 viewModel.triggerManualCloudBackupCheck(
                                                     settings = updated,
                                                     invoiceCount = invoices.size,
@@ -592,14 +502,6 @@ private fun SwarnaAppShell(
                                             },
                                             onNotifyMessage = { msg, isErr ->
                                                 viewModel.emitMessage(msg, isErr)
-                                            },
-                                            onSwitchToCloudSuccess = onSwitchToCloudSuccess,
-                                            onImportOfflineIntoCloud = {
-                                                viewModel.syncLocalRecordsToCloud(localRepo)
-                                            },
-                                            onSwitchToOfflineMode = onSwitchToOfflineMode,
-                                            onSignOut = {
-                                                signOutUser(credentialManager, scope)
                                             }
                                         )
                                     }
@@ -616,7 +518,6 @@ private fun SwarnaAppShell(
 @Composable
 private fun DesktopLaptopSidebar(
     shopName: String,
-    isOfflineMode: Boolean,
     activeDestination: DesktopDestination,
     currentLanguage: AppLanguage,
     onSelectDestination: (DesktopDestination) -> Unit,
@@ -664,10 +565,9 @@ private fun DesktopLaptopSidebar(
 
             Spacer(Modifier.height(10.dp))
 
-            // Mode Status Pill (Cloud Sync vs Offline Local)
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = if (isOfflineMode) AmberWarningContainer else SoftEmeraldTint,
+                color = SoftEmeraldTint,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -675,16 +575,16 @@ private fun DesktopLaptopSidebar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = if (isOfflineMode) Icons.Filled.OfflinePin else Icons.Filled.CloudDone,
+                        imageVector = Icons.Filled.OfflinePin,
                         contentDescription = null,
-                        tint = if (isOfflineMode) AmberWarning else HeritageEmerald,
+                        tint = HeritageEmerald,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (isOfflineMode) strings.offlineModeLabel else strings.cloudModeLabel,
+                        text = strings.offlineModeLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (isOfflineMode) AmberWarning else HeritageEmerald
+                        color = HeritageEmerald
                     )
                 }
             }
@@ -725,7 +625,6 @@ private fun DesktopLaptopSidebar(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(Modifier.height(10.dp))
 
-            // Instant Hindi / English toggle inside Laptop Sidebar footer
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

@@ -11,13 +11,11 @@ import com.example.data.model.Invoice
 import com.example.data.model.InvoiceLineItem
 import com.example.data.model.ShopSettings
 import com.example.data.model.StockStatus
-import com.google.firebase.Timestamp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Date
 import java.util.UUID
 import kotlin.math.max
 
@@ -355,38 +353,6 @@ class LocalSwarnaRepository(
 
     suspend fun countLocalBusinessRecords(): Int = dao.countBusinessRecords()
 
-    suspend fun syncLocalRecordsToCloud(
-        cloudRepo: SwarnaDataStoreRepository,
-        cloudUserId: String
-    ): Result<Int> = runSafe {
-        var uploaded = 0
-        dao.getSingleOnce(SETTINGS_KEY)?.let { entity ->
-            val localSettings = decodeSettings(entity.payloadJson, entity.updatedAtMs)
-            if (cloudRepo.saveShopSettings(cloudUserId, localSettings.copy(userId = cloudUserId, autoCloudBackup = true)).isSuccess) {
-                uploaded++
-            }
-        }
-        dao.getCollectionOnce(COL_CUSTOMERS).forEach { entity ->
-            val item = decodeCustomer(entity.docId, entity.payloadJson).copy(id = "", userId = cloudUserId)
-            if (cloudRepo.saveCustomer(cloudUserId, item).isSuccess) uploaded++
-        }
-        dao.getCollectionOnce(COL_INVENTORY).forEach { entity ->
-            val item = decodeInventory(entity.docId, entity.payloadJson, entity.updatedAtMs).copy(id = "", userId = cloudUserId)
-            if (cloudRepo.saveInventoryItem(cloudUserId, item).isSuccess) uploaded++
-        }
-        val settingsSnap = dao.getSingleOnce(SETTINGS_KEY)?.let { decodeSettings(it.payloadJson, it.updatedAtMs) }
-            ?: ShopSettings(userId = cloudUserId)
-        dao.getCollectionOnce(COL_INVOICES).forEach { entity ->
-            val inv = decodeInvoice(entity.docId, entity.payloadJson).copy(id = "", userId = cloudUserId)
-            if (cloudRepo.createInvoice(cloudUserId, inv, settingsSnap, emptyMap()).isSuccess) uploaded++
-        }
-        dao.getCollectionOnce(COL_GIRVI).forEach { entity ->
-            val loan = decodeGirvi(entity.docId, entity.payloadJson).copy(id = "", userId = cloudUserId)
-            if (cloudRepo.createGirviLoan(cloudUserId, loan).isSuccess) uploaded++
-        }
-        uploaded
-    }
-
     private suspend inline fun <T> runSafe(block: () -> T): Result<T> = try {
         Result.success(block())
     } catch (e: CancellationException) {
@@ -475,8 +441,8 @@ class LocalSwarnaRepository(
             showMakingNote = j.optBoolean("showMakingNote", defaults.showMakingNote),
             notifyGirviDue = j.optBoolean("notifyGirviDue", defaults.notifyGirviDue),
             notifyRateReminders = j.optBoolean("notifyRateReminders", defaults.notifyRateReminders),
-            autoCloudBackup = j.optBoolean("autoCloudBackup", false),
-            updatedAt = Timestamp(Date(updatedAtMs))
+            autoCloudBackup = false,
+            updatedAtMs = updatedAtMs
         )
     }
 
@@ -541,7 +507,7 @@ class LocalSwarnaRepository(
             quantity = j.optLong("quantity", 1L),
             status = j.optString("status", StockStatus.IN_STOCK.name),
             photoUri = j.optString("photoUri", ""),
-            updatedAt = Timestamp(Date(updatedAtMs))
+            updatedAtMs = updatedAtMs
         )
     }
 

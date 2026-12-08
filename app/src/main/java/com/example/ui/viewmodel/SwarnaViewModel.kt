@@ -16,7 +16,6 @@ import com.example.data.model.MetalType
 import com.example.data.model.ShopSettings
 import com.example.data.model.StockStatus
 import com.example.data.network.LiveRateService
-import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,10 +64,9 @@ class SwarnaViewModel(
             UiState.Success(settings)
         }
         .catch { error ->
-            val firestoreError = unwrapFirestoreError(error)
-            if (firestoreError == null && error is CancellationException) throw error
-            Log.w(TAG, "Error observing shop settings", firestoreError ?: error)
-            emit(UiState.Error((firestoreError ?: error).localizedMessage ?: "Failed to load shop settings"))
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Error observing shop settings", error)
+            emit(UiState.Error(error.localizedMessage ?: "Failed to load shop settings"))
         }
         .stateIn(
             scope = viewModelScope,
@@ -80,10 +78,9 @@ class SwarnaViewModel(
         .observeCustomers(currentUserId)
         .map<List<Customer>, UiState<List<Customer>>> { UiState.Success(it) }
         .catch { error ->
-            val firestoreError = unwrapFirestoreError(error)
-            if (firestoreError == null && error is CancellationException) throw error
-            Log.w(TAG, "Error observing customers", firestoreError ?: error)
-            emit(UiState.Error((firestoreError ?: error).localizedMessage ?: "Failed to load customers"))
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Error observing customers", error)
+            emit(UiState.Error(error.localizedMessage ?: "Failed to load customers"))
         }
         .stateIn(
             scope = viewModelScope,
@@ -95,10 +92,9 @@ class SwarnaViewModel(
         .observeInventory(currentUserId)
         .map<List<InventoryItem>, UiState<List<InventoryItem>>> { UiState.Success(it) }
         .catch { error ->
-            val firestoreError = unwrapFirestoreError(error)
-            if (firestoreError == null && error is CancellationException) throw error
-            Log.w(TAG, "Error observing inventory", firestoreError ?: error)
-            emit(UiState.Error((firestoreError ?: error).localizedMessage ?: "Failed to load inventory"))
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Error observing inventory", error)
+            emit(UiState.Error(error.localizedMessage ?: "Failed to load inventory"))
         }
         .stateIn(
             scope = viewModelScope,
@@ -110,10 +106,9 @@ class SwarnaViewModel(
         .observeInvoices(currentUserId)
         .map<List<Invoice>, UiState<List<Invoice>>> { UiState.Success(it) }
         .catch { error ->
-            val firestoreError = unwrapFirestoreError(error)
-            if (firestoreError == null && error is CancellationException) throw error
-            Log.w(TAG, "Error observing invoices", firestoreError ?: error)
-            emit(UiState.Error((firestoreError ?: error).localizedMessage ?: "Failed to load invoices"))
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Error observing invoices", error)
+            emit(UiState.Error(error.localizedMessage ?: "Failed to load invoices"))
         }
         .stateIn(
             scope = viewModelScope,
@@ -128,21 +123,15 @@ class SwarnaViewModel(
             UiState.Success(loans)
         }
         .catch { error ->
-            val firestoreError = unwrapFirestoreError(error)
-            if (firestoreError == null && error is CancellationException) throw error
-            Log.w(TAG, "Error observing girvi loans", firestoreError ?: error)
-            emit(UiState.Error((firestoreError ?: error).localizedMessage ?: "Failed to load Girvi loans"))
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Error observing girvi loans", error)
+            emit(UiState.Error(error.localizedMessage ?: "Failed to load Girvi loans"))
         }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = UiState.Loading
         )
-
-    private fun unwrapFirestoreError(error: Throwable): FirebaseFirestoreException? =
-        generateSequence(error) { it.cause }
-            .filterIsInstance<FirebaseFirestoreException>()
-            .firstOrNull()
 
     private fun maybeAutoSyncRates(settings: ShopSettings) {
         if (didInitialAutoSync || !settings.autoSyncRates) return
@@ -285,24 +274,6 @@ class SwarnaViewModel(
 
     fun emitMessage(text: String, isError: Boolean = false) {
         _events.tryEmit(AppEvent.Message(text, isError))
-    }
-
-    fun syncLocalRecordsToCloud(localRepository: LocalSwarnaRepository) {
-        if (isOfflineMode) return
-        viewModelScope.launch {
-            localRepository.syncLocalRecordsToCloud(repository, currentUserId).fold(
-                onSuccess = { count ->
-                    _events.tryEmit(
-                        AppEvent.Message(
-                            if (count > 0) "Synced $count local record(s) to Google Cloud!" else "No offline records to import."
-                        )
-                    )
-                },
-                onFailure = { err ->
-                    _events.tryEmit(AppEvent.Message(err.localizedMessage ?: "Local-to-cloud sync failed", true))
-                }
-            )
-        }
     }
 
     fun triggerManualCloudBackupCheck(

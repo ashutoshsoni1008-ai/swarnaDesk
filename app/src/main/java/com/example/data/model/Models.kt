@@ -1,10 +1,6 @@
 package com.example.data.model
 
 import androidx.annotation.Keep
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.ServerTimestamp
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -66,10 +62,9 @@ inline fun <reified T : Enum<T>> safeEnumValueOf(raw: String?, default: T): T =
     enumValues<T>().firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: default
 
 @Keep
-@IgnoreExtraProperties
 data class ShopSettings(
-    @DocumentId val id: String = "shop",
-    val userId: String = "",
+    val id: String = "shop",
+    val userId: String = "local_offline_desk",
     val shopName: String = "Shree Swarna Jewellers",
     val tagline: String = "BIS 916 Hallmarked Purity • Trusted Since Generations",
     val ownerName: String = "",
@@ -105,9 +100,9 @@ data class ShopSettings(
     val showMakingNote: Boolean = true,
     val notifyGirviDue: Boolean = true,
     val notifyRateReminders: Boolean = true,
-    val autoCloudBackup: Boolean = true,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val autoCloudBackup: Boolean = false,
+    val createdAtMs: Long = 0L,
+    val updatedAtMs: Long = 0L
 ) {
     fun gold22kPer10g(): Double = (gold24kPer10g * purity22kFactor).roundToLong().toDouble()
     fun gold20kPer10g(): Double = (gold24kPer10g * purity20kFactor).roundToLong().toDouble()
@@ -139,25 +134,23 @@ data class ShopSettings(
 }
 
 @Keep
-@IgnoreExtraProperties
 data class Customer(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    val id: String = "",
+    val userId: String = "local_offline_desk",
     val name: String = "",
     val phone: String = "",
     val address: String = "",
     val gstinOrPan: String = "",
     val notes: String = "",
     val openingBalance: Double = 0.0,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAtMs: Long = 0L,
+    val updatedAtMs: Long = 0L
 )
 
 @Keep
-@IgnoreExtraProperties
 data class InventoryItem(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    val id: String = "",
+    val userId: String = "local_offline_desk",
     val sku: String = "",
     val huid: String = "",
     val name: String = "",
@@ -173,8 +166,8 @@ data class InventoryItem(
     val quantity: Long = 1L,
     val status: String = StockStatus.IN_STOCK.name,
     val photoUri: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAtMs: Long = 0L,
+    val updatedAtMs: Long = 0L
 ) {
     fun estimatedValue(settings: ShopSettings): Double {
         val metalValue = netWeightGrams * settings.ratePerGramFor(metalType, purityLabel)
@@ -188,7 +181,6 @@ data class InventoryItem(
 }
 
 @Keep
-@IgnoreExtraProperties
 data class InvoiceLineItem(
     val itemName: String = "",
     val huid: String = "",
@@ -201,27 +193,12 @@ data class InvoiceLineItem(
     val stoneCharge: Double = 0.0,
     val lineTotal: Double = 0.0,
     val inventoryItemId: String = ""
-) {
-    fun toMap(): Map<String, Any> = mapOf(
-        "itemName" to itemName,
-        "huid" to huid,
-        "metalType" to metalType,
-        "purityLabel" to purityLabel,
-        "grossWeightGrams" to grossWeightGrams,
-        "netWeightGrams" to netWeightGrams,
-        "ratePerGram" to ratePerGram,
-        "makingChargeAmount" to makingChargeAmount,
-        "stoneCharge" to stoneCharge,
-        "lineTotal" to lineTotal,
-        "inventoryItemId" to inventoryItemId
-    )
-}
+)
 
 @Keep
-@IgnoreExtraProperties
 data class Invoice(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    val id: String = "",
+    val userId: String = "local_offline_desk",
     val invoiceNumber: String = "",
     val customerId: String = "",
     val customerName: String = "",
@@ -240,35 +217,24 @@ data class Invoice(
     val paymentMode: String = PaymentMode.CASH.name,
     val paymentStatus: String = PaymentStatus.PAID.name,
     val notes: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAtMs: Long = 0L,
+    val updatedAtMs: Long = 0L
 )
 
 @Keep
-@IgnoreExtraProperties
 data class GirviPaymentEntry(
     val paidAtEpochMs: Long = System.currentTimeMillis(),
-    val type: String = "PARTIAL_REPAYMENT", // INTEREST_ONLY, PARTIAL_REPAYMENT, FULL_REDEMPTION
+    val type: String = "PARTIAL_REPAYMENT",
     val interestPaid: Double = 0.0,
     val principalPaid: Double = 0.0,
     val paymentMode: String = PaymentMode.CASH.name,
     val note: String = ""
-) {
-    fun toMap(): Map<String, Any> = mapOf(
-        "paidAtEpochMs" to paidAtEpochMs,
-        "type" to type,
-        "interestPaid" to interestPaid,
-        "principalPaid" to principalPaid,
-        "paymentMode" to paymentMode,
-        "note" to note.take(160)
-    )
-}
+)
 
 @Keep
-@IgnoreExtraProperties
 data class GirviLoan(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    val id: String = "",
+    val userId: String = "local_offline_desk",
     val ticketNumber: String = "",
     val customerId: String = "",
     val customerName: String = "",
@@ -292,8 +258,8 @@ data class GirviLoan(
     val redeemedDateEpochMs: Long = 0L,
     val photoUri: String = "",
     val notes: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAtMs: Long = 0L,
+    val updatedAtMs: Long = 0L
 )
 
 data class GirviCalculation(

@@ -23,9 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OfflinePin
@@ -33,8 +30,8 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -60,7 +57,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.auth.GoogleSignInButton
 import com.example.data.model.Customer
 import com.example.data.model.GirviLoan
 import com.example.data.model.InventoryItem
@@ -70,8 +66,6 @@ import com.example.data.model.ShopSettings
 import com.example.ui.components.SectionHeader
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.AmberWarningContainer
 import com.example.ui.theme.HeritageEmerald
 import com.example.ui.theme.SoftEmeraldTint
 import com.example.util.BackupExportManager
@@ -81,8 +75,6 @@ import com.example.util.SwarnaNotificationManager
 @Composable
 fun ShopSettingsScreen(
     settings: ShopSettings,
-    userEmail: String,
-    isOfflineMode: Boolean,
     currentLanguage: AppLanguage,
     onChangeLanguage: (AppLanguage) -> Unit,
     invoices: List<Invoice>,
@@ -90,13 +82,9 @@ fun ShopSettingsScreen(
     customers: List<Customer>,
     inventory: List<InventoryItem>,
     onSaveSettings: (ShopSettings) -> Unit,
-    onVerifyCloudBackup: (ShopSettings) -> Unit,
+    onVerifyLocalBackup: (ShopSettings) -> Unit,
     onImportFullBackup: (SwarnaFullBackup) -> Unit,
-    onNotifyMessage: (String, Boolean) -> Unit,
-    onSwitchToCloudSuccess: () -> Unit,
-    onImportOfflineIntoCloud: () -> Unit,
-    onSwitchToOfflineMode: () -> Unit,
-    onSignOut: () -> Unit
+    onNotifyMessage: (String, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -134,9 +122,7 @@ fun ShopSettingsScreen(
 
     var notifyGirvi by remember { mutableStateOf(settings.notifyGirviDue) }
     var notifyRates by remember { mutableStateOf(settings.notifyRateReminders) }
-    var autoBackup by remember { mutableStateOf(settings.autoCloudBackup) }
     var hasNotifPerm by remember { mutableStateOf(SwarnaNotificationManager.hasNotificationPermission(context)) }
-    var authError by remember { mutableStateOf<String?>(null) }
 
     fun buildUpdatedSettings(): ShopSettings = settings.copy(
         shopName = shopName.trim().ifBlank { "Shree Swarna Jewellers" },
@@ -169,7 +155,7 @@ fun ShopSettingsScreen(
         showGstNote = showGstNote,
         notifyGirviDue = notifyGirvi,
         notifyRateReminders = notifyRates,
-        autoCloudBackup = autoBackup
+        autoCloudBackup = false
     )
 
     fun buildCurrentFullBackup(): SwarnaFullBackup = SwarnaFullBackup(
@@ -187,7 +173,6 @@ fun ShopSettingsScreen(
         if (granted) SwarnaNotificationManager.ensureChannels(context)
     }
 
-    // Zero-permission Storage Access Framework: Save backup directly to USB Pendrive / Laptop / Storage
     val exportPendriveLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
@@ -209,7 +194,6 @@ fun ShopSettingsScreen(
         }
     }
 
-    // Zero-permission Storage Access Framework: Restore backup from USB Pendrive / File
     val restorePendriveLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -223,7 +207,7 @@ fun ShopSettingsScreen(
         }
     }
 
-    LaunchedEffect(settings.updatedAt) {
+    LaunchedEffect(settings.updatedAtMs) {
         shopName = settings.shopName
         tagline = settings.tagline
         ownerName = settings.ownerName
@@ -254,7 +238,6 @@ fun ShopSettingsScreen(
         showGstNote = settings.showGstNote
         notifyGirvi = settings.notifyGirviDue
         notifyRates = settings.notifyRateReminders
-        autoBackup = settings.autoCloudBackup
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -305,12 +288,44 @@ fun ShopSettingsScreen(
                 }
             }
 
-            // 2. USB Pendrive & Full Data Export / Restore Card
+            // 2. Standalone Offline Vault & USB Pendrive Export / Restore Card
             item {
                 SettingsCard(
                     title = strings.pendriveCardTitle,
                     modifier = Modifier.widthIn(max = maxContentWidth)
                 ) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = SoftEmeraldTint
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.OfflinePin,
+                                contentDescription = null,
+                                tint = HeritageEmerald,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "100% Standalone Offline Storage (No Login Needed)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = HeritageEmerald
+                                )
+                                Text(
+                                    text = "${invoices.size} Bills • ${girviLoans.size} Girvi • ${customers.size} Customers • ${inventory.size} Stock",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
                     Row(verticalAlignment = Alignment.Top) {
                         Icon(Icons.Filled.Usb, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(10.dp))
@@ -320,11 +335,6 @@ fun ShopSettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text(
-                        text = "${invoices.size} Bills • ${girviLoans.size} Girvi • ${customers.size} Customers • ${inventory.size} Stock",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                     Button(
                         onClick = {
                             exportPendriveLauncher.launch(
@@ -371,79 +381,7 @@ fun ShopSettingsScreen(
                 }
             }
 
-            // 3. Login & Storage Mode Card (Cloud Sync vs Without Login Offline Mode)
-            item {
-                SettingsCard(
-                    title = strings.accountModeCardTitle,
-                    modifier = Modifier.widthIn(max = maxContentWidth)
-                ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = if (isOfflineMode) AmberWarningContainer else SoftEmeraldTint
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = if (isOfflineMode) Icons.Filled.OfflinePin else Icons.Filled.CloudDone,
-                                contentDescription = null,
-                                tint = if (isOfflineMode) AmberWarning else HeritageEmerald,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (isOfflineMode) strings.offlineModeLabel else "${strings.cloudModeLabel}: ${userEmail.ifBlank { "Google Account" }}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (isOfflineMode) AmberWarning else HeritageEmerald
-                                )
-                                Text(
-                                    text = if (isOfflineMode) strings.offlineModeSubtitle else strings.cloudModeSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-
-                    if (isOfflineMode) {
-                        GoogleSignInButton(
-                            onAuthSuccess = {
-                                authError = null
-                                onSwitchToCloudSuccess()
-                            },
-                            onAuthError = { authError = it }
-                        )
-                        if (!authError.isNullOrBlank()) {
-                            Text(authError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = onImportOfflineIntoCloud,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(strings.syncLocalToCloudBtn)
-                        }
-                        OutlinedButton(
-                            onClick = onSwitchToOfflineMode,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("switch_offline_mode_button")
-                        ) {
-                            Icon(Icons.Filled.OfflinePin, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(strings.switchToOfflineMode)
-                        }
-                    }
-                }
-            }
-
-            // 4. Showroom Profile & GST Billing Defaults
+            // 3. Showroom Profile & GST Billing Defaults
             item {
                 SettingsCard(
                     title = strings.showroomProfileCardTitle,
@@ -468,7 +406,7 @@ fun ShopSettingsScreen(
                 }
             }
 
-            // 5. Karat Purity Multipliers & Live Bullion Auto-Sync
+            // 4. Karat Purity Multipliers & Optional Live Bullion Sync
             item {
                 SettingsCard(
                     title = strings.purityFormulasCardTitle,
@@ -491,11 +429,11 @@ fun ShopSettingsScreen(
                         OutlinedTextField(factorSilver925, { factorSilver925 = it }, label = { Text("925 Silver Factor") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
                         OutlinedTextField(indiaPremium, { indiaPremium = it }, label = { Text("India Duty/MCX %") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
                     }
-                    SwitchRow("Auto-Sync Live Gold & Silver Rates", autoSyncRates) { autoSyncRates = it }
+                    SwitchRow("Auto-Sync Live Gold & Silver Rates (when online)", autoSyncRates) { autoSyncRates = it }
                 }
             }
 
-            // 6. Rate Poster Customization
+            // 5. Rate Poster Customization
             item {
                 SettingsCard(
                     title = strings.posterDefaultsCardTitle,
@@ -526,7 +464,7 @@ fun ShopSettingsScreen(
                 }
             }
 
-            // 7. Mobile Notifications & Verification
+            // 6. Mobile Notifications & Verification
             item {
                 SettingsCard(
                     title = strings.notificationsCardTitle,
@@ -544,21 +482,18 @@ fun ShopSettingsScreen(
                     }
                     SwitchRow("Girvi Due & Overdue Mobile Alerts", notifyGirvi) { notifyGirvi = it }
                     SwitchRow("Live Rate Sync Notifications", notifyRates) { notifyRates = it }
-                    if (!isOfflineMode) {
-                        SwitchRow("Real-Time Automatic Cloud Backup", autoBackup) { autoBackup = it }
-                    }
                     OutlinedButton(
-                        onClick = { onVerifyCloudBackup(buildUpdatedSettings()) },
+                        onClick = { onVerifyLocalBackup(buildUpdatedSettings()) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Verified, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(strings.verifyBackupBtn)
                     }
                 }
             }
 
-            // Save All Settings + Sign Out
+            // Save All Settings
             item {
                 Column(modifier = Modifier.widthIn(max = maxContentWidth).fillMaxWidth()) {
                     Button(
@@ -571,20 +506,6 @@ fun ShopSettingsScreen(
                         Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(strings.saveAllSettingsBtn)
-                    }
-                    if (!isOfflineMode) {
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = onSignOut,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("sign_out_button"),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign Out", modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(strings.signOutGoogle)
-                        }
                     }
                 }
             }
