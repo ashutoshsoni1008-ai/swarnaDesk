@@ -1,7 +1,8 @@
 /* =========================================================================
- * SwarnaDesk Standalone Offline Web App (IndexedDB + localStorage)
- * Zero external dependencies. 100% compatible with Android SwarnaDesk JSON.
- * ========================================================================= */
+- SwarnaDesk Standalone Offline Web App (IndexedDB + localStorage)
+- Enhanced: Smart Stock Auto-Deduction, Customer Full Profile & History,
+-           Girvi Live Webcam/Import Photo & Fingerprint Capture
+- ========================================================================= */
 (() => {
   'use strict';
 
@@ -12,17 +13,17 @@
   const LANG_KEY = 'swarnadesk_lang_v1';
 
   const DEFAULT_SETTINGS = () => ({
-    shopName: 'Shree Swarna Jewellers',
+    shopName: 'Ashutosh Jewellers',
     tagline: 'BIS Hallmarked Gold & Silver Showroom',
-    ownerName: '',
+    ownerName: 'Ashutosh Soni',
     phone: '',
     gstin: '',
-    address: 'Sarafa Bazaar, Main Road',
-    invoicePrefix: 'SW',
+    address: 'Cement Road, Pipariya, MP',
+    invoicePrefix: 'AJ',
     nextInvoiceNumber: 1001,
     defaultGstPercent: 3.0,
     defaultMakingPercent: 10.0,
-    gold24kPer10g: 78500,
+    gold24kPer10g: 131300,
     silver999PerKg: 94500,
     purity22kFactor: 0.9167,
     purity20kFactor: 0.8333,
@@ -181,6 +182,7 @@
   let state = DEFAULT_STATE();
   let lang = localStorage.getItem(LANG_KEY) === 'hi' ? 'hi' : 'en';
   let activeTab = 'desk';
+  let activeWebcamStream = null;
   let uiFilters = {
     billingSearch: '',
     billingFilter: 'ALL',
@@ -222,9 +224,7 @@
         req.onsuccess = () => resolve(req.result || null);
         req.onerror = () => reject(req.error);
       });
-    } catch (_) {
-      // Fallback to localStorage below
-    }
+    } catch (_) {}
     if (!loaded) {
       try {
         const raw = localStorage.getItem(STATE_KEY);
@@ -262,12 +262,12 @@
       customers: Array.isArray(raw.customers) ? raw.customers.map(c => Object.assign({ id: uid(), name: '', phone: '', address: '', gstinOrPan: '', notes: '', openingBalance: 0 }, c)) : [],
       inventory: Array.isArray(raw.inventory) ? raw.inventory.map(i => Object.assign({ id: uid(), sku: '', huid: '', name: '', category: 'Ring', metalType: 'GOLD', purityLabel: '22K', grossWeightGrams: 0, stoneWeightGrams: 0, netWeightGrams: 0, makingChargeType: 'PERCENT', makingChargeValue: 10, stoneCharge: 0, quantity: 1, status: 'IN_STOCK', photoUri: '' }, i)) : [],
       invoices: Array.isArray(raw.invoices) ? raw.invoices.map(inv => Object.assign({ id: uid(), invoiceNumber: '', customerId: '', customerName: '', customerPhone: '', customerGstin: '', invoiceDateEpochMs: Date.now(), lineItems: [], subtotal: 0, gstPercent: 3, gstAmount: 0, discountAmount: 0, oldGoldDeduction: 0, grandTotal: 0, amountPaid: 0, balanceDue: 0, paymentMode: 'CASH', paymentStatus: 'PAID', notes: '' }, inv)) : [],
-      girviLoans: Array.isArray(raw.girviLoans) ? raw.girviLoans.map(g => Object.assign({ id: uid(), ticketNumber: '', customerId: '', customerName: '', customerPhone: '', customerAddress: '', itemDescription: '', packetNumber: '', metalType: 'GOLD', purityLabel: '22K', grossWeightGrams: 0, netWeightGrams: 0, principalAmount: 0, monthlyInterestRate: 2, interestMode: 'SIMPLE', startDateEpochMs: Date.now(), dueDateEpochMs: Date.now() + 90 * 86400000, totalInterestPaid: 0, principalRepaid: 0, repaymentHistory: [], status: 'ACTIVE', redeemedDateEpochMs: 0, photoUri: '', notes: '' }, g)) : []
+      girviLoans: Array.isArray(raw.girviLoans) ? raw.girviLoans.map(g => Object.assign({ id: uid(), ticketNumber: '', customerId: '', customerName: '', customerPhone: '', customerAddress: '', itemDescription: '', packetNumber: '', metalType: 'GOLD', purityLabel: '22K', grossWeightGrams: 0, netWeightGrams: 0, principalAmount: 0, monthlyInterestRate: 2, interestMode: 'SIMPLE', startDateEpochMs: Date.now(), dueDateEpochMs: Date.now() + 90 * 86400000, totalInterestPaid: 0, principalRepaid: 0, repaymentHistory: [], status: 'ACTIVE', redeemedDateEpochMs: 0, photoUri: '', fingerprintUri: '', notes: '' }, g)) : []
     };
   }
 
   // -------------------------------------------------------------------------
-  // Helpers & Financial Calculators
+  // Helpers, Image Compression & Financial Calculators
   // -------------------------------------------------------------------------
   const t = (key) => (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
   const uid = () => 'id_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
@@ -281,6 +281,40 @@
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+
+  function compressImageDataUrl(dataUrl, maxDim = 420, quality = 0.72) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+          else { w = Math.round((w * maxDim) / h); h = maxDim; }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  }
+
+  function readFileAsCompressedDataUrl(file, maxDim = 420) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const compressed = await compressImageDataUrl(String(reader.result || ''), maxDim, 0.72);
+        resolve(compressed);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
 
   function formatInr(amount) {
     const rounded = Math.round(num(amount));
@@ -462,7 +496,7 @@
     const activeGirviPrincipal = activeLoans.reduce((acc, g) => acc + Math.max(0, num(g.principalAmount) - num(g.principalRepaid)), 0);
     const inStockItems = state.inventory.filter(i => i.status === 'IN_STOCK');
     const totalStockVal = inStockItems.reduce((acc, i) => acc + computeStockValue(i), 0);
-    const totalUdhaar = state.invoices.reduce((acc, i) => acc + Math.max(0, num(i.balanceDue)), 0);
+    const totalUdhaar = state.customers.reduce((acc, c) => acc + num(c.openingBalance), 0) + state.invoices.reduce((acc, i) => acc + Math.max(0, num(i.balanceDue)), 0);
 
     const r24 = ratePer10g(s, '24K');
     const r22 = ratePer10g(s, '22K');
@@ -701,7 +735,6 @@
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1080, 1350);
 
-    // Ornate double gold border
     ctx.strokeStyle = p.accent;
     ctx.lineWidth = 6;
     ctx.strokeRect(36, 36, 1008, 1278);
@@ -715,7 +748,7 @@
 
     ctx.fillStyle = p.text;
     ctx.font = 'bold 58px Georgia, serif';
-    ctx.fillText(s.shopName || 'SwarnaDesk Jewellers', 540, 210);
+    ctx.fillText(s.shopName || 'Ashutosh Jewellers', 540, 210);
 
     ctx.font = '26px system-ui, sans-serif';
     ctx.fillStyle = p.accent;
@@ -784,7 +817,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // 2. GST BILLING MODULE
+  // 2. GST BILLING MODULE (WITH SMART STOCK DEDUCTION & RETURN)
   // -------------------------------------------------------------------------
   function renderBilling(root) {
     const q = uiFilters.billingSearch.toLowerCase();
@@ -861,19 +894,30 @@
     document.querySelectorAll('[data-collect-bill]').forEach(b => b.addEventListener('click', () => openCollectBillModal(b.getAttribute('data-collect-bill'))));
     document.querySelectorAll('[data-print-bill]').forEach(b => b.addEventListener('click', () => printInvoice(b.getAttribute('data-print-bill'))));
     document.querySelectorAll('[data-del-bill]').forEach(b => b.addEventListener('click', async () => {
-      if (!confirm('Delete this invoice?')) return;
+      if (!confirm('Delete this invoice? (Any linked stock will be restored to IN_STOCK)')) return;
       const id = b.getAttribute('data-del-bill');
+      const target = state.invoices.find(x => x.id === id);
+      if (target && Array.isArray(target.lineItems)) {
+        target.lineItems.forEach(li => {
+          if (!li.inventoryItemId) return;
+          const stock = state.inventory.find(x => x.id === li.inventoryItemId);
+          if (stock) {
+            stock.quantity = num(stock.quantity, 0) + 1;
+            if (stock.quantity > 0) stock.status = 'IN_STOCK';
+          }
+        });
+      }
       state.invoices = state.invoices.filter(x => x.id !== id);
       await persistState();
-      showToast('Invoice deleted.');
+      showToast('Invoice deleted & stock restored.');
       renderAll();
     }));
   }
 
   function openNewInvoiceModal() {
     const s = state.settings;
-    const invNum = `${s.invoicePrefix || 'SW'}-${s.nextInvoiceNumber || 1001}`;
-    const inStock = state.inventory.filter(i => i.status === 'IN_STOCK');
+    const invNum = `${s.invoicePrefix || 'AJ'}-${s.nextInvoiceNumber || 1001}`;
+    const inStock = state.inventory.filter(i => i.status === 'IN_STOCK' && num(i.quantity, 1) > 0);
     let lineItems = [];
 
     const renderModal = () => {
@@ -895,7 +939,10 @@
           ? `<div style="font-size:12.5px; color:var(--ink-muted); padding:8px 0;">Add at least one jewellery item below.</div>`
           : lineItems.map((li, idx) => `
               <div class="space-between" style="padding:8px 10px; background:var(--surface-alt); border-radius:10px; margin-bottom:6px; font-size:13px;">
-                <div><strong>${esc(li.itemName)}</strong> (${esc(li.purityLabel)} · ${formatGrams(li.netWeightGrams)} · Rate ${formatInr(li.ratePerGram)}/g)</div>
+                <div>
+                  <strong>${esc(li.itemName)}</strong> (${esc(li.purityLabel)} · ${formatGrams(li.netWeightGrams)} · Rate ${formatInr(li.ratePerGram)}/g)
+                  ${li.inventoryItemId ? `<span class="pill pill-emerald" style="margin-left:6px; font-size:10.5px;">Stock Linked</span>` : ''}
+                </div>
                 <div class="row">
                   <strong class="mono">${formatInr(li.lineTotal)}</strong>
                   <button type="button" class="btn btn-danger btn-sm" data-rm-line="${idx}">✕</button>
@@ -940,8 +987,8 @@
         ${inStock.length ? `
           <label class="field">Quick Pick from In-Stock Inventory (Auto-deducts stock)
             <select id="billPickStock">
-              <option value="">-- Custom Item --</option>
-              ${inStock.map(i => `<option value="${esc(i.id)}">${esc(i.name)} · ${esc(i.purityLabel)} · ${formatGrams(i.netWeightGrams)} (SKU ${esc(i.sku)})</option>`).join('')}
+              <option value="">-- Custom / Unlisted Item --</option>
+              ${inStock.map(i => `<option value="${esc(i.id)}">${esc(i.name)} · ${esc(i.purityLabel)} · ${formatGrams(i.netWeightGrams)} [Qty: ${num(i.quantity, 1)}] (SKU ${esc(i.sku)})</option>`).join('')}
             </select>
           </label>
         ` : ''}
@@ -1032,8 +1079,22 @@
       const huid = document.getElementById('liHuid').value.trim();
       const makingPct = num(document.getElementById('liMakingPct').value);
       const stoneCharge = num(document.getElementById('liStone').value);
-      const inventoryItemId = stockSel ? stockSel.value : '';
+      let inventoryItemId = stockSel ? stockSel.value : '';
+
       if (!itemName || netWeightGrams <= 0) return showToast('Enter item name and positive net weight.');
+
+      // Smart Auto-Match with In-Stock Inventory even if user typed name or HUID manually
+      if (!inventoryItemId) {
+        const matchedStock = state.inventory.find(st =>
+          st.status === 'IN_STOCK' && num(st.quantity, 1) > 0 && (
+            (huid && st.huid && st.huid.toLowerCase() === huid.toLowerCase()) ||
+            (st.name.trim().toLowerCase() === itemName.toLowerCase() && st.purityLabel === purityLabel)
+          )
+        );
+        if (matchedStock) {
+          inventoryItemId = matchedStock.id;
+        }
+      }
 
       const rpg = ratePerGram(state.settings, metalType, purityLabel);
       const metalCost = netWeightGrams * rpg;
@@ -1046,6 +1107,7 @@
         netWeightGrams, ratePerGram: rpg, makingChargeAmount, stoneCharge, lineTotal, inventoryItemId
       });
       document.getElementById('liName').value = '';
+      document.getElementById('liHuid').value = '';
       if (stockSel) stockSel.value = '';
       renderModal();
     });
@@ -1096,19 +1158,23 @@
       state.invoices.push(inv);
       state.settings.nextInvoiceNumber = num(state.settings.nextInvoiceNumber, 1001) + 1;
 
-      // Auto-deduct selected inventory items
+      // Auto-deduct stock (Quantity & Weight)
+      let deductedCount = 0;
       lineItems.forEach(li => {
         if (!li.inventoryItemId) return;
         const stock = state.inventory.find(x => x.id === li.inventoryItemId);
         if (stock) {
+          deductedCount++;
           stock.quantity = Math.max(0, num(stock.quantity, 1) - 1);
-          if (stock.quantity <= 0) stock.status = 'SOLD';
+          if (stock.quantity <= 0) {
+            stock.status = 'SOLD';
+          }
         }
       });
 
       await persistState();
       closeModal();
-      showToast(`Invoice ${invNum} saved!`);
+      showToast(deductedCount > 0 ? `Invoice ${invNum} saved & ${deductedCount} stock item(s) deducted!` : `Invoice ${invNum} saved!`);
       renderAll();
     });
 
@@ -1210,7 +1276,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // 3. DEDICATED GIRVI (MORTGAGE) MODULE
+  // 3. DEDICATED GIRVI MODULE (WITH WEBCAM/IMPORT PHOTO & FINGERPRINT)
   // -------------------------------------------------------------------------
   function renderGirvi(root) {
     const q = uiFilters.girviSearch.toLowerCase();
@@ -1239,7 +1305,7 @@
       <div class="top-header">
         <div>
           <h1>${esc(t('navGirvi'))} Ledger (Mortgage)</h1>
-          <p>${activeLoans.length} active loans · Live interest, LTV &amp; repayment log</p>
+          <p>${activeLoans.length} active loans · Live interest, Customer Photo, Fingerprint &amp; LTV</p>
         </div>
         <button type="button" class="btn btn-primary" id="btnNewGirvi">${esc(t('newGirvi'))}</button>
       </div>
@@ -1286,11 +1352,15 @@
           return `
             <div class="record-card ${snap.isOverdue ? 'overdue' : ''}">
               <div class="space-between">
-                <div>
-                  <span class="pill pill-gold mono">${esc(g.ticketNumber)}</span>
-                  ${g.packetNumber ? `<span class="pill" style="background:var(--surface-alt); margin-left:4px;">Pkt ${esc(g.packetNumber)}</span>` : ''}
-                  <strong style="margin-left:8px; font-size:16px;">${esc(g.customerName)}</strong>
-                  <span style="color:var(--ink-muted); font-size:13px; margin-left:6px;">${esc(g.customerPhone)}</span>
+                <div class="row">
+                  ${g.photoUri ? `<img src="${esc(g.photoUri)}" alt="Customer" style="width:44px;height:44px;border-radius:10px;object-fit:cover;border:1.5px solid var(--gold-bright);" />` : ''}
+                  <div>
+                    <span class="pill pill-gold mono">${esc(g.ticketNumber)}</span>
+                    ${g.packetNumber ? `<span class="pill" style="background:var(--surface-alt); margin-left:4px;">Pkt ${esc(g.packetNumber)}</span>` : ''}
+                    <strong style="margin-left:8px; font-size:16px;">${esc(g.customerName)}</strong>
+                    <span style="color:var(--ink-muted); font-size:13px; margin-left:6px;">${esc(g.customerPhone)}</span>
+                    ${g.fingerprintUri ? `<span class="pill pill-emerald" style="margin-left:6px; font-size:10.5px;">✓ Thumb Verified</span>` : ''}
+                  </div>
                 </div>
                 ${badge}
               </div>
@@ -1304,7 +1374,7 @@
                 <div><div class="m-lbl">Collateral / LTV</div><div class="m-val mono">${formatInr(snap.estCollateralValue)} (${Math.round(snap.ltvPercent)}%)</div></div>
               </div>
               <div class="row">
-                <button type="button" class="btn btn-primary btn-sm" data-girvi-detail="${esc(g.id)}">📋 Ledger, Calculator &amp; History (${(g.repaymentHistory || []).length})</button>
+                <button type="button" class="btn btn-primary btn-sm" data-girvi-detail="${esc(g.id)}">📋 Ledger, Photo &amp; History (${(g.repaymentHistory || []).length})</button>
                 ${g.status === 'ACTIVE' ? `<button type="button" class="btn btn-emerald btn-sm" data-girvi-pay="${esc(g.id)}">₹ Log Repayment</button>` : ''}
                 <button type="button" class="btn btn-outline btn-sm" data-girvi-print="${esc(g.id)}">🖨 Slip</button>
               </div>
@@ -1325,13 +1395,54 @@
     document.querySelectorAll('[data-girvi-print]').forEach(b => b.addEventListener('click', () => printGirviSlip(b.getAttribute('data-girvi-print'))));
   }
 
+  function stopWebcam() {
+    if (activeWebcamStream) {
+      activeWebcamStream.getTracks().forEach(tr => tr.stop());
+      activeWebcamStream = null;
+    }
+  }
+
   function openNewGirviModal() {
     const ticket = 'GRV-' + (1001 + state.girviLoans.length);
+    let capturedPhotoUri = '';
+    let capturedFingerprintUri = '';
+
     showModal(`
       <div class="space-between" style="margin-bottom:10px;">
         <h2 style="color:var(--maroon);">New Girvi Loan · <span class="mono">${esc(ticket)}</span></h2>
         <button type="button" class="btn btn-outline btn-sm" id="closeModalBtn">✕</button>
       </div>
+
+      <!-- Customer Photo & Fingerprint Capture Section -->
+      <div class="card" style="background:var(--surface); padding:12px; margin-bottom:12px;">
+        <h3 style="font-size:14px; margin-bottom:8px;">📸 Customer Photo &amp; 👆 Fingerprint Verification</h3>
+        <div class="grid-2">
+          <div style="border:1px dashed #d7c7b5; border-radius:10px; padding:10px; text-align:center;">
+            <div style="font-size:12px; font-weight:700; margin-bottom:6px;">Customer Photo</div>
+            <video id="gWebcamVideo" autoplay playsinline style="display:none; width:100%; max-height:150px; border-radius:8px; background:#000; margin-bottom:6px;"></video>
+            <img id="gPhotoPreview" alt="Customer" style="display:none; width:110px; height:110px; object-fit:cover; border-radius:10px; margin:0 auto 6px; border:2px solid var(--gold-bright);" />
+            <div class="row" style="justify-content:center;">
+              <button type="button" class="btn btn-gold btn-sm" id="btnStartWebcam">📷 Webcam</button>
+              <button type="button" class="btn btn-emerald btn-sm" id="btnSnapWebcam" style="display:none;">✓ Capture</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnImportPhoto">📁 Import</button>
+            </div>
+            <input type="file" id="gPhotoFileInp" accept="image/*" style="display:none;" />
+          </div>
+
+          <div style="border:1px dashed #d7c7b5; border-radius:10px; padding:10px; text-align:center;">
+            <div style="font-size:12px; font-weight:700; margin-bottom:6px;">Thumb / Fingerprint Scan</div>
+            <img id="gThumbPreview" alt="Fingerprint" style="display:none; width:110px; height:110px; object-fit:contain; background:#fff; border-radius:10px; margin:0 auto 6px; border:2px solid var(--emerald);" />
+            <div class="row" style="justify-content:center;">
+              <button type="button" class="btn btn-outline btn-sm" id="btnImportThumb">👆 Upload / Scan Thumb</button>
+              <button type="button" class="btn btn-gold btn-sm" id="btnDrawThumb">✍ Digital Pad</button>
+            </div>
+            <canvas id="gThumbPad" width="180" height="90" style="display:none; border:1px solid #ccc; background:#fff; border-radius:8px; margin:6px auto 0; touch-action:none;"></canvas>
+            <button type="button" class="btn btn-emerald btn-sm" id="btnSavePadThumb" style="display:none; margin-top:4px;">✓ Save Pad Mark</button>
+            <input type="file" id="gThumbFileInp" accept="image/*" style="display:none;" />
+          </div>
+        </div>
+      </div>
+
       <div class="grid-2">
         <label class="field">Pick Saved Customer
           <select id="gPickCust">
@@ -1371,6 +1482,93 @@
       </div>
     `);
 
+    // Webcam & Photo Import Handlers
+    const videoEl = document.getElementById('gWebcamVideo');
+    const snapBtn = document.getElementById('btnSnapWebcam');
+    const photoPrev = document.getElementById('gPhotoPreview');
+
+    document.getElementById('btnStartWebcam').addEventListener('click', async () => {
+      try {
+        stopWebcam();
+        activeWebcamStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        videoEl.srcObject = activeWebcamStream;
+        videoEl.style.display = 'block';
+        snapBtn.style.display = 'inline-flex';
+      } catch (_) {
+        showToast('Webcam access unavailable. Use Import button to pick photo.');
+      }
+    });
+
+    snapBtn.addEventListener('click', async () => {
+      if (!videoEl.videoWidth) return;
+      const c = document.createElement('canvas');
+      c.width = videoEl.videoWidth;
+      c.height = videoEl.videoHeight;
+      c.getContext('2d').drawImage(videoEl, 0, 0);
+      capturedPhotoUri = await compressImageDataUrl(c.toDataURL('image/jpeg', 0.85), 380, 0.72);
+      stopWebcam();
+      videoEl.style.display = 'none';
+      snapBtn.style.display = 'none';
+      photoPrev.src = capturedPhotoUri;
+      photoPrev.style.display = 'block';
+      showToast('Customer photo captured!');
+    });
+
+    document.getElementById('btnImportPhoto').addEventListener('click', () => document.getElementById('gPhotoFileInp').click());
+    document.getElementById('gPhotoFileInp').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      capturedPhotoUri = await readFileAsCompressedDataUrl(f, 380);
+      stopWebcam();
+      videoEl.style.display = 'none';
+      snapBtn.style.display = 'none';
+      photoPrev.src = capturedPhotoUri;
+      photoPrev.style.display = 'block';
+      showToast('Customer photo imported!');
+    });
+
+    // Fingerprint Upload & Digital Touch/Mouse Pad Handlers
+    const thumbPrev = document.getElementById('gThumbPreview');
+    document.getElementById('btnImportThumb').addEventListener('click', () => document.getElementById('gThumbFileInp').click());
+    document.getElementById('gThumbFileInp').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      capturedFingerprintUri = await readFileAsCompressedDataUrl(f, 320);
+      thumbPrev.src = capturedFingerprintUri;
+      thumbPrev.style.display = 'block';
+      showToast('Fingerprint image attached!');
+    });
+
+    const pad = document.getElementById('gThumbPad');
+    const savePadBtn = document.getElementById('btnSavePadThumb');
+    let drawing = false;
+    document.getElementById('btnDrawThumb').addEventListener('click', () => {
+      pad.style.display = 'block';
+      savePadBtn.style.display = 'inline-flex';
+      const ctx = pad.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, pad.width, pad.height);
+      ctx.strokeStyle = '#1b1b6f';
+      ctx.lineWidth = 2.5;
+    });
+    const getPos = (ev) => {
+      const rect = pad.getBoundingClientRect();
+      const clientX = ev.touches ? ev.touches[0].clientX : ev.clientX;
+      const clientY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+      return { x: clientX - rect.left, y: clientY - rect.top };
+    };
+    pad.addEventListener('pointerdown', (e) => { drawing = true; const p = getPos(e); const ctx = pad.getContext('2d'); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+    pad.addEventListener('pointermove', (e) => { if (!drawing) return; const p = getPos(e); const ctx = pad.getContext('2d'); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+    pad.addEventListener('pointerup', () => { drawing = false; });
+    savePadBtn.addEventListener('click', () => {
+      capturedFingerprintUri = pad.toDataURL('image/png');
+      pad.style.display = 'none';
+      savePadBtn.style.display = 'none';
+      thumbPrev.src = capturedFingerprintUri;
+      thumbPrev.style.display = 'block';
+      showToast('Digital signature / thumb mark saved!');
+    });
+
     const updatePreview = () => {
       const m = document.getElementById('gMetal').value;
       const p = document.getElementById('gPurity').value;
@@ -1395,8 +1593,9 @@
       }
     });
 
-    document.getElementById('closeModalBtn').addEventListener('click', closeModal);
-    document.getElementById('cancelGModal').addEventListener('click', closeModal);
+    const handleClose = () => { stopWebcam(); closeModal(); };
+    document.getElementById('closeModalBtn').addEventListener('click', handleClose);
+    document.getElementById('cancelGModal').addEventListener('click', handleClose);
     document.getElementById('saveGirviBtn').addEventListener('click', async () => {
       const customerName = document.getElementById('gCustName').value.trim();
       const itemDescription = document.getElementById('gItemDesc').value.trim();
@@ -1439,10 +1638,12 @@
         repaymentHistory: [],
         status: 'ACTIVE',
         redeemedDateEpochMs: 0,
-        photoUri: '',
+        photoUri: capturedPhotoUri,
+        fingerprintUri: capturedFingerprintUri,
         notes: document.getElementById('gNotes').value.trim()
       });
       await persistState();
+      stopWebcam();
       closeModal();
       showToast(`Girvi Ticket ${ticket} saved!`);
       renderAll();
@@ -1463,6 +1664,14 @@
         </div>
         <button type="button" class="btn btn-outline btn-sm" id="closeModalBtn">✕</button>
       </div>
+
+      ${(g.photoUri || g.fingerprintUri) ? `
+        <div class="row" style="margin-bottom:12px; gap:14px; background:var(--surface); padding:10px; border-radius:10px;">
+          ${g.photoUri ? `<div><div style="font-size:11px; color:var(--ink-muted); margin-bottom:4px;">Customer Photo</div><img src="${esc(g.photoUri)}" alt="Customer" style="width:96px; height:96px; object-fit:cover; border-radius:10px; border:2px solid var(--gold-bright);" /></div>` : ''}
+          ${g.fingerprintUri ? `<div><div style="font-size:11px; color:var(--ink-muted); margin-bottom:4px;">Fingerprint / Sign</div><img src="${esc(g.fingerprintUri)}" alt="Fingerprint" style="width:96px; height:96px; object-fit:contain; background:#fff; border-radius:10px; border:2px solid var(--emerald);" /></div>` : ''}
+        </div>
+      ` : ''}
+
       <div style="font-size:13px; color:var(--ink-muted); margin-bottom:12px;">
         ${esc(g.customerPhone)} ${g.customerAddress ? '• ' + esc(g.customerAddress) : ''}<br/>
         <strong>Item:</strong> ${esc(g.itemDescription)} (${esc(g.metalType)} ${esc(g.purityLabel)}, Net ${formatGrams(g.netWeightGrams)}, Gross ${formatGrams(g.grossWeightGrams)})
@@ -1621,8 +1830,13 @@
         th,td{border:1px solid #d7c7b5;padding:7px 9px;font-size:13px;text-align:left;}
         th{background:#F7E9ED;color:#5B1325;}
       </style></head><body>
-      <h1>${esc(s.shopName)} — GIRVI RECEIPT</h1>
-      <div>${esc(s.address)} ${s.phone ? '• ' + esc(s.phone) : ''}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <h1>${esc(s.shopName)} — GIRVI RECEIPT</h1>
+          <div>${esc(s.address)} ${s.phone ? '• ' + esc(s.phone) : ''}</div>
+        </div>
+        ${g.photoUri ? `<img src="${esc(g.photoUri)}" style="width:82px;height:82px;object-fit:cover;border-radius:8px;border:1px solid #5B1325;" />` : ''}
+      </div>
       <div class="box">
         <strong>Ticket #:</strong> ${esc(g.ticketNumber)} ${g.packetNumber ? `· <strong>Packet #:</strong> ${esc(g.packetNumber)}` : ''} · <strong>Status:</strong> ${esc(g.status)}<br/>
         <strong>Customer:</strong> ${esc(g.customerName)} (${esc(g.customerPhone)}) ${g.customerAddress ? '— ' + esc(g.customerAddress) : ''}<br/>
@@ -1639,8 +1853,11 @@
         <table><thead><tr><th>Date</th><th>Type</th><th>Interest</th><th>Principal</th><th>Mode</th><th>Note</th></tr></thead>
         <tbody>${g.repaymentHistory.map(h => `<tr><td>${formatDate(h.paidAtEpochMs)}</td><td>${esc(h.type)}</td><td>${formatInr(h.interestPaid)}</td><td>${formatInr(h.principalPaid)}</td><td>${esc(h.paymentMode)}</td><td>${esc(h.note)}</td></tr>`).join('')}</tbody></table>
       ` : ''}
-      <div style="margin-top:48px;display:flex;justify-content:space-between;">
-        <div>_______________________<br/>Customer Signature</div>
+      <div style="margin-top:44px;display:flex;justify-content:space-between;align-items:flex-end;">
+        <div>
+          ${g.fingerprintUri ? `<img src="${esc(g.fingerprintUri)}" style="width:74px;height:74px;object-fit:contain;display:block;margin-bottom:4px;border:1px solid #ccc;" />` : ''}
+          _______________________<br/>Customer Thumb / Signature
+        </div>
         <div>_______________________<br/>Authorised Signatory</div>
       </div>
       <script>window.onload=()=>window.print();</script></body></html>`);
@@ -1652,7 +1869,7 @@
   // -------------------------------------------------------------------------
   function renderInventory(root) {
     const q = uiFilters.inventorySearch.toLowerCase();
-    const inStock = state.inventory.filter(i => i.status === 'IN_STOCK');
+    const inStock = state.inventory.filter(i => i.status === 'IN_STOCK' && num(i.quantity, 1) > 0);
     const goldWt = inStock.filter(i => i.metalType === 'GOLD').reduce((a, i) => a + num(i.netWeightGrams) * Math.max(1, num(i.quantity, 1)), 0);
     const silverWt = inStock.filter(i => i.metalType === 'SILVER').reduce((a, i) => a + num(i.netWeightGrams) * Math.max(1, num(i.quantity, 1)), 0);
     const totalVal = inStock.reduce((a, i) => a + computeStockValue(i), 0);
@@ -1701,7 +1918,7 @@
                 <strong style="margin-left:8px; font-size:16px;">${esc(i.name)}</strong>
                 ${i.huid ? `<span class="pill" style="background:var(--surface-alt); margin-left:6px;">HUID: ${esc(i.huid)}</span>` : ''}
               </div>
-              <span class="pill ${i.status === 'IN_STOCK' ? 'pill-emerald' : 'pill-crimson'}">${esc(i.status)} · Qty ${num(i.quantity, 1)}</span>
+              <span class="pill ${i.status === 'IN_STOCK' ? 'pill-emerald' : 'pill-crimson'}">${esc(i.status)} · Qty ${num(i.quantity, 0)}</span>
             </div>
             <div class="metrics-4">
               <div><div class="m-lbl">Metal / Purity</div><div class="m-val">${esc(i.metalType)} ${esc(i.purityLabel)}</div></div>
@@ -1778,6 +1995,7 @@
       const name = document.getElementById('stName').value.trim();
       const net = num(document.getElementById('stNet').value);
       if (!name || net <= 0) return showToast('Enter ornament name and positive net weight.');
+      const qty = Math.max(0, num(document.getElementById('stQty').value, 1));
       const data = {
         id: existing ? existing.id : uid(),
         sku: document.getElementById('stSku').value.trim(),
@@ -1792,8 +2010,8 @@
         makingChargeType: document.getElementById('stMakeType').value,
         makingChargeValue: num(document.getElementById('stMakeVal').value),
         stoneCharge: num(document.getElementById('stStoneChg').value),
-        quantity: Math.max(0, num(document.getElementById('stQty').value, 1)),
-        status: num(document.getElementById('stQty').value, 1) > 0 ? 'IN_STOCK' : 'SOLD',
+        quantity: qty,
+        status: qty > 0 ? 'IN_STOCK' : 'SOLD',
         photoUri: existing ? existing.photoUri : ''
       };
       if (existing) Object.assign(existing, data);
@@ -1806,8 +2024,23 @@
   }
 
   // -------------------------------------------------------------------------
-  // 5. CUSTOMERS KHATA
+  // 5. CUSTOMERS KHATA & FULL PURCHASE/GIRVI HISTORY PROFILE
   // -------------------------------------------------------------------------
+  function getCustomerRelatedRecords(c) {
+    const cBills = state.invoices
+      .filter(i => i.customerId === c.id || (c.phone && i.customerPhone === c.phone) || (!i.customerId && (i.customerName || '').trim().toLowerCase() === (c.name || '').trim().toLowerCase()))
+      .sort((a, b) => num(b.invoiceDateEpochMs) - num(a.invoiceDateEpochMs));
+
+    const cGirvi = state.girviLoans
+      .filter(g => g.customerId === c.id || (c.phone && g.customerPhone === c.phone) || (!g.customerId && (g.customerName || '').trim().toLowerCase() === (c.name || '').trim().toLowerCase()))
+      .sort((a, b) => num(b.startDateEpochMs) - num(a.startDateEpochMs));
+
+    const bought = cBills.reduce((a, i) => a + num(i.grandTotal), 0);
+    const billsDue = cBills.reduce((a, i) => a + Math.max(0, num(i.balanceDue)), 0);
+    const udhaar = Math.max(0, num(c.openingBalance) + billsDue);
+    return { cBills, cGirvi, bought, billsDue, udhaar };
+  }
+
   function renderCustomers(root) {
     const q = uiFilters.customerSearch.toLowerCase();
     const list = state.customers.filter(c => {
@@ -1821,7 +2054,7 @@
       <div class="top-header">
         <div>
           <h1>${esc(t('navCustomers'))} Khata</h1>
-          <p>${state.customers.length} customers saved offline</p>
+          <p>${state.customers.length} customers saved offline · Click any customer for full purchase &amp; Girvi history</p>
         </div>
         <button type="button" class="btn btn-primary" id="btnAddCust">${esc(t('addCustomer'))}</button>
       </div>
@@ -1832,27 +2065,26 @@
 
       <div class="list-stack">
         ${list.length === 0 ? `<div class="card" style="text-align:center; color:var(--ink-muted); padding:32px;">${esc(t('noRecords'))}</div>` : list.map(c => {
-          const cBills = state.invoices.filter(i => i.customerId === c.id || (c.phone && i.customerPhone === c.phone));
-          const bought = cBills.reduce((a, i) => a + num(i.grandTotal), 0);
-          const udhaar = num(c.openingBalance) + cBills.reduce((a, i) => a + Math.max(0, num(i.balanceDue)), 0);
-          const cGirvi = state.girviLoans.filter(g => g.status === 'ACTIVE' && (g.customerId === c.id || (c.phone && g.customerPhone === c.phone)));
+          const { cBills, cGirvi, bought, udhaar } = getCustomerRelatedRecords(c);
+          const activeGirviCount = cGirvi.filter(g => g.status === 'ACTIVE').length;
           return `
             <div class="record-card">
               <div class="space-between">
                 <div>
-                  <strong style="font-size:16px;">${esc(c.name)}</strong>
+                  <strong style="font-size:16px; cursor:pointer; color:var(--maroon); text-decoration:underline;" data-view-cust="${esc(c.id)}">${esc(c.name)}</strong>
                   <span style="color:var(--ink-muted); font-size:13px; margin-left:8px;">${esc(c.phone)}</span>
                 </div>
                 <div class="row">
-                  <span class="pill pill-emerald">Bought ${formatInr(bought)}</span>
+                  <span class="pill pill-emerald">Bought ${formatInr(bought)} (${cBills.length})</span>
                   ${udhaar > 0 ? `<span class="pill pill-crimson">Udhaar ${formatInr(udhaar)}</span>` : ''}
-                  ${cGirvi.length ? `<span class="pill pill-gold">${cGirvi.length} Active Girvi</span>` : ''}
+                  ${activeGirviCount ? `<span class="pill pill-gold">${activeGirviCount} Active Girvi</span>` : ''}
                 </div>
               </div>
               <div style="font-size:12.5px; color:var(--ink-muted); margin:6px 0 10px;">
                 ${esc([c.address, c.gstinOrPan ? 'GST/PAN: ' + c.gstinOrPan : '', c.notes].filter(Boolean).join(' • '))}
               </div>
               <div class="row">
+                <button type="button" class="btn btn-primary btn-sm" data-view-cust="${esc(c.id)}">📋 Full Profile &amp; History (${cBills.length + cGirvi.length})</button>
                 <button type="button" class="btn btn-outline btn-sm" data-edit-cust="${esc(c.id)}">✎ Edit</button>
                 <button type="button" class="btn btn-danger btn-sm" data-del-cust="${esc(c.id)}">${esc(t('delete'))}</button>
               </div>
@@ -1864,6 +2096,7 @@
 
     document.getElementById('btnAddCust').addEventListener('click', () => openCustomerModal(null));
     document.getElementById('inpCustSearch').addEventListener('input', e => { uiFilters.customerSearch = e.target.value; renderCustomers(root); });
+    document.querySelectorAll('[data-view-cust]').forEach(b => b.addEventListener('click', () => openCustomerProfileModal(b.getAttribute('data-view-cust'))));
     document.querySelectorAll('[data-edit-cust]').forEach(b => b.addEventListener('click', () => openCustomerModal(b.getAttribute('data-edit-cust'))));
     document.querySelectorAll('[data-del-cust]').forEach(b => b.addEventListener('click', async () => {
       if (!confirm('Delete this customer profile?')) return;
@@ -1873,6 +2106,122 @@
       showToast('Customer deleted.');
       renderAll();
     }));
+  }
+
+  function openCustomerProfileModal(custId) {
+    const c = state.customers.find(x => x.id === custId);
+    if (!c) return;
+    const { cBills, cGirvi, bought, udhaar } = getCustomerRelatedRecords(c);
+
+    showModal(`
+      <div class="space-between" style="margin-bottom:10px;">
+        <div>
+          <h2 style="color:var(--maroon); margin:0;">${esc(c.name)}</h2>
+          <div style="font-size:13px; color:var(--ink-muted);">
+            ${esc(c.phone || 'No phone')} ${c.address ? '• ' + esc(c.address) : ''} ${c.gstinOrPan ? '• GST/PAN: ' + esc(c.gstinOrPan) : ''}
+          </div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="closeModalBtn">✕</button>
+      </div>
+
+      <div class="metrics-4" style="margin-bottom:14px;">
+        <div><div class="m-lbl">Total Purchased</div><div class="m-val mono" style="color:var(--emerald);">${formatInr(bought)}</div></div>
+        <div><div class="m-lbl">Total Bills</div><div class="m-val mono">${cBills.length}</div></div>
+        <div><div class="m-lbl">Pending Udhaar</div><div class="m-val mono" style="color:${udhaar > 0 ? 'var(--crimson)' : 'var(--emerald)'};">${formatInr(udhaar)}</div></div>
+        <div><div class="m-lbl">Girvi Records</div><div class="m-val mono">${cGirvi.length}</div></div>
+      </div>
+
+      ${udhaar > 0 ? `
+        <div class="card" style="background:var(--amber-soft); border-color:var(--amber); padding:10px 12px; margin-bottom:14px;">
+          <div class="space-between">
+            <span style="font-size:13px;">Pending Udhaar Balance: <strong class="mono" style="color:var(--crimson);">${formatInr(udhaar)}</strong></span>
+            <div class="row">
+              <input type="number" id="custPayUdhaarInp" value="${Math.round(udhaar)}" style="width:120px; padding:6px 8px;" />
+              <button type="button" class="btn btn-emerald btn-sm" id="btnReceiveCustUdhaar">✓ Receive Udhaar</button>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+
+      <h3 style="color:var(--maroon); font-size:15px; margin:10px 0 8px;">🧾 Purchase &amp; Jewellery History (${cBills.length})</h3>
+      ${cBills.length === 0
+        ? `<div style="font-size:13px; color:var(--ink-muted); padding:8px 0;">No purchases recorded for this customer yet.</div>`
+        : cBills.map(inv => `
+            <div class="timeline-item" style="margin-bottom:8px;">
+              <div class="space-between">
+                <div>
+                  <span class="pill pill-gold mono">${esc(inv.invoiceNumber)}</span>
+                  <strong style="margin-left:6px;">${formatDate(inv.invoiceDateEpochMs)}</strong>
+                </div>
+                <div class="row">
+                  <strong class="mono" style="color:var(--maroon);">${formatInr(inv.grandTotal)}</strong>
+                  ${num(inv.balanceDue) > 0 ? `<span class="pill pill-crimson">Due ${formatInr(inv.balanceDue)}</span>` : `<span class="pill pill-emerald">PAID</span>`}
+                  <button type="button" class="btn btn-outline btn-sm" data-prof-print-bill="${esc(inv.id)}">🖨</button>
+                </div>
+              </div>
+              <div style="font-size:12.5px; color:var(--ink); margin-top:6px;">
+                ${(inv.lineItems || []).map(l => `
+                  <div style="padding:2px 0;">• <strong>${esc(l.itemName)}</strong> (${esc(l.purityLabel)}) — Net Wt: <span class="mono">${formatGrams(l.netWeightGrams)}</span> @ ${formatInr(l.ratePerGram)}/g = <strong class="mono">${formatInr(l.lineTotal)}</strong></div>
+                `).join('')}
+              </div>
+            </div>
+          `).join('')}
+
+      <h3 style="color:var(--maroon); font-size:15px; margin:14px 0 8px;">🔐 Girvi / Mortgage History (${cGirvi.length})</h3>
+      ${cGirvi.length === 0
+        ? `<div style="font-size:13px; color:var(--ink-muted); padding:8px 0;">No Girvi loans recorded for this customer.</div>`
+        : cGirvi.map(g => {
+            const snap = computeGirviSnapshot(g);
+            return `
+              <div class="timeline-item" style="margin-bottom:8px;">
+                <div class="space-between">
+                  <div>
+                    <span class="pill pill-gold mono">${esc(g.ticketNumber)}</span>
+                    <strong style="margin-left:6px;">${esc(g.itemDescription)}</strong> (${esc(g.purityLabel)} · ${formatGrams(g.netWeightGrams)})
+                  </div>
+                  <span class="pill ${g.status === 'REDEEMED' ? 'pill-emerald' : 'pill-amber'}">${esc(g.status)} · ${formatInr(g.principalAmount)}</span>
+                </div>
+                <div style="font-size:12px; color:var(--ink-muted); margin-top:4px;">
+                  Start: ${formatDate(g.startDateEpochMs)} · Payoff: <strong class="mono">${formatInr(snap.totalPayable)}</strong>
+                </div>
+              </div>
+            `;
+          }).join('')}
+
+      <div class="row" style="justify-content:flex-end; margin-top:14px;">
+        <button type="button" class="btn btn-outline btn-sm" id="btnEditFromProfile">✎ Edit Profile</button>
+        <button type="button" class="btn btn-primary btn-sm" id="closeModalBtn2">${esc(t('close'))}</button>
+      </div>
+    `);
+
+    document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+    document.getElementById('closeModalBtn2').addEventListener('click', closeModal);
+    document.getElementById('btnEditFromProfile').addEventListener('click', () => openCustomerModal(c.id));
+    document.querySelectorAll('[data-prof-print-bill]').forEach(b => b.addEventListener('click', () => printInvoice(b.getAttribute('data-prof-print-bill'))));
+
+    const recBtn = document.getElementById('btnReceiveCustUdhaar');
+    if (recBtn) {
+      recBtn.addEventListener('click', async () => {
+        let pay = Math.max(0, num(document.getElementById('custPayUdhaarInp').value));
+        if (pay <= 0) return showToast('Enter positive payment amount.');
+        // First settle pending bills chronologically, then opening balance
+        const dueBills = cBills.slice().reverse().filter(b => num(b.balanceDue) > 0);
+        for (const inv of dueBills) {
+          if (pay <= 0) break;
+          const take = Math.min(pay, num(inv.balanceDue));
+          inv.amountPaid = num(inv.amountPaid) + take;
+          inv.balanceDue = Math.max(0, num(inv.grandTotal) - inv.amountPaid);
+          inv.paymentStatus = inv.balanceDue <= 1 ? 'PAID' : 'PARTIAL';
+          pay -= take;
+        }
+        if (pay > 0 && num(c.openingBalance) > 0) {
+          c.openingBalance = Math.max(0, num(c.openingBalance) - pay);
+        }
+        await persistState();
+        showToast('Udhaar payment recorded!');
+        openCustomerProfileModal(c.id);
+      });
+    }
   }
 
   function openCustomerModal(editId) {
@@ -2027,7 +2376,6 @@
         </div>
       </div>
 
-      <!-- Language Card -->
       <div class="card">
         <h3>${esc(t('languageTitle'))}</h3>
         <div class="row">
@@ -2036,7 +2384,6 @@
         </div>
       </div>
 
-      <!-- USB Pendrive JSON Backup & Restore -->
       <div class="card" style="border-color:var(--emerald); background:linear-gradient(180deg, #F4FBF8, #FFFFFF);">
         <h3 style="color:var(--emerald);">💾 ${esc(t('backupHeading'))}</h3>
         <p style="font-size:13.5px; color:var(--ink-muted); margin-bottom:14px;">${esc(t('backupDesc'))}</p>
@@ -2049,7 +2396,6 @@
         </div>
       </div>
 
-      <!-- Shop Profile -->
       <div class="card">
         <h3>${esc(t('shopProfile'))}</h3>
         <div class="grid-2">
@@ -2085,13 +2431,13 @@
 
     document.getElementById('btnSaveSettings').addEventListener('click', async () => {
       Object.assign(state.settings, {
-        shopName: document.getElementById('sShopName').value.trim() || 'SwarnaDesk Jewellers',
+        shopName: document.getElementById('sShopName').value.trim() || 'Ashutosh Jewellers',
         tagline: document.getElementById('sTagline').value.trim(),
         ownerName: document.getElementById('sOwner').value.trim(),
         phone: document.getElementById('sPhone').value.trim(),
         gstin: document.getElementById('sGstin').value.trim(),
         address: document.getElementById('sAddress').value.trim(),
-        invoicePrefix: document.getElementById('sPrefix').value.trim() || 'SW',
+        invoicePrefix: document.getElementById('sPrefix').value.trim() || 'AJ',
         nextInvoiceNumber: Math.max(1, num(document.getElementById('sNextInv').value, 1001)),
         defaultGstPercent: Math.max(0, num(document.getElementById('sGst').value, 3)),
         defaultMakingPercent: Math.max(0, num(document.getElementById('sMaking').value, 10)),
@@ -2105,7 +2451,7 @@
   }
 
   async function exportBackupJson() {
-    const cleanShop = (state.settings.shopName || 'SwarnaDesk').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) || 'SwarnaDesk';
+    const cleanShop = (state.settings.shopName || 'Ashutosh_Jewellers').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) || 'SwarnaDesk';
     const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12);
     const filename = `${cleanShop}_Backup_${stamp}.json`;
 
@@ -2121,7 +2467,6 @@
     };
     const jsonText = JSON.stringify(payload, null, 2);
 
-    // On Windows Chrome / Edge, allow picking USB Pendrive folder directly
     if (window.showSaveFilePicker) {
       try {
         const handle = await window.showSaveFilePicker({
@@ -2177,11 +2522,15 @@
     const root = document.getElementById('modalRoot');
     root.innerHTML = `<div class="modal-backdrop" id="modalBackdrop"><div class="modal-box">${innerHtml}</div></div>`;
     document.getElementById('modalBackdrop').addEventListener('click', (e) => {
-      if (e.target.id === 'modalBackdrop') closeModal();
+      if (e.target.id === 'modalBackdrop') {
+        stopWebcam();
+        closeModal();
+      }
     });
   }
 
   function closeModal() {
+    stopWebcam();
     document.getElementById('modalRoot').innerHTML = '';
   }
 
@@ -2202,7 +2551,6 @@
       e.target.value = '';
     });
 
-    // Install prompt (Windows Chrome/Edge & Android Chrome)
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
@@ -2219,7 +2567,6 @@
       document.getElementById('installBanner').classList.remove('show');
     });
 
-    // Register Service Worker only on http/https (skip silently on file://)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
